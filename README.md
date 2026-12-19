@@ -9,7 +9,7 @@
 
 <p align="center">
   Battery, CPU and RAM, the Hijri and Gregorian calendar, prayer times with the Athan, and clipboard history —<br>
-  in one panel that opens from the top of your screen. For Mac and Windows.
+  in one panel that opens from the top of your screen. For Mac and Windows, in English and Arabic.
 </p>
 
 <p align="center">
@@ -48,6 +48,8 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 - The **Makkah**, **Madinah** or **Al-Aqsa** Athan — see [Adding the Athan recordings](#adding-the-athan-recordings).
 
 **Clipboard** — everything you copy (text and images), newest first. Copies that password managers mark as private are skipped.
+
+**English and العربية** — the whole app (panel, Settings, menus and notifications) is in English or Arabic. Arabic is laid out right to left. Times and numbers use 0–9 digits; the Arabic Hijri line keeps Arabic-Indic digits. By default the app follows your computer's language: Arabic if it is set to Arabic, English for any other language. You can choose another in **Settings › Appearance › Language**.
 
 The panel fits any screen: it scales down on smaller screens (13" laptops, small displays) and becomes slightly larger on wide ones (15"–17" laptops and large monitors). Its colors follow light or dark mode.
 
@@ -94,7 +96,7 @@ While the Athan plays, the menu bar icon turns into a speaker.
 
 Open with **menu bar icon › Settings…** or **⌘,**.
 
-- **Appearance:** Match System, Light or Dark; °C or °F.
+- **Appearance:** **Language** (Match System, English or العربية); Match System, Light or Dark; °C or °F.
 - **Prayer Times:** calculation method, Asr, and **Automatic** location or **Choose a city**.
 - **Hijri Date:** adjust by ±2 days to match your country's moon sighting.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
@@ -161,7 +163,7 @@ When the Athan plays, the notification also has a **Stop Athan** button.
 
 Open with **right-click on the tray icon › Settings…**.
 
-- **Appearance:** Match Windows, Light or Dark; °C or °F.
+- **Appearance:** **Language** (Match System, English or العربية); Match Windows, Light or Dark; °C or °F.
 - **Prayer Times:** calculation method, Asr, and **Automatic** location or **Choose a city** (type "City" or "City, Country" and click **Find**).
 - **Hijri Date:** adjust by ±2 days to match your country's moon sighting.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".

@@ -4,7 +4,9 @@ enum CalcMethod: String, CaseIterable, Identifiable {
     case mwl, isna, egypt, makkah, karachi, gulf, kuwait, qatar, singapore, france, russia, morocco, tehran, jafari
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { L(englishTitle) }
+
+    private var englishTitle: String {
         switch self {
         case .mwl: return "Muslim World League"
         case .isna: return "ISNA (North America)"
@@ -47,7 +49,10 @@ enum CalcMethod: String, CaseIterable, Identifiable {
 enum Prayer: String, CaseIterable, Identifiable {
     case fajr, sunrise, dhuhr, asr, maghrib, isha
     var id: String { rawValue }
-    var name: String {
+    /// The name in the app language
+    var name: String { Lang.isArabic ? arabic : englishName }
+
+    var englishName: String {
         switch self {
         case .fajr: return "Fajr"
         case .sunrise: return "Sunrise"
@@ -203,8 +208,8 @@ struct PrayerSchedule {
     static func countdown(from now: Date, to target: Date) -> String {
         let s = max(0, Int(target.timeIntervalSince(now)))
         let h = s / 3600, m = (s % 3600) / 60
-        if h > 0 { return "\(h)h \(m)m" }
-        if m > 0 { return "\(m)m" }
-        return "\(s)s"
+        if h > 0 { return Lang.hm(h, m) }
+        if m > 0 { return Lang.minutes(m) }
+        return Lang.seconds(s)
     }
 }

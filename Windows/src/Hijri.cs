@@ -36,6 +36,15 @@ public readonly struct HijriDate
     public string MonthArabic => MonthsArabic[(Month - 1) % 12];
     public string MonthShort => MonthsShort[(Month - 1) % 12];
     public string English => $"{Day} {MonthEnglish} {Year} AH";
+
+    /// Month names in the app language
+    public static string[] MonthsLocal => Lang.IsArabic ? MonthsArabic : MonthsEnglish;
+    public string MonthLocal => Lang.IsArabic ? MonthArabic : MonthEnglish;
+    public string MonthShortLocal => Lang.IsArabic ? MonthArabic : MonthShort;
+    /// "10 Rajab 1448 AH", or "10 رجب 1448 هـ" in Arabic (Western digits)
+    public string Local => Lang.IsArabic ? $"{Day} {MonthArabic} {Year} هـ" : English;
+    /// Both dates on one line, the app language first; the English date stays left-to-right inside Arabic
+    public string BothLanguages => Lang.IsArabic ? $"{Local}  ·  \u2066{English}\u2069" : $"{English}  ·  {Arabic}";
     public string Arabic => $"{ArabicDigits(Day)} {MonthArabic} {ArabicDigits(Year)} هـ";
 
     public static string WeekdayArabic(DateTime d) => WeekdaysArabic[(int)d.DayOfWeek];

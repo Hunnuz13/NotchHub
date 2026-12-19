@@ -20,28 +20,30 @@ public sealed class ChipCard
         var m = SystemMonitor.Shared;
         double memPct = m.MemTotal > 0 ? 100.0 * m.MemUsed / m.MemTotal : 0;
         const double gb = 1024.0 * 1024 * 1024;
-        var cpu = Row("CPU", m.CpuUsage, Pal.Blue, m.CpuName, m.CpuTemp,
-                      "Windows shares the CPU temperature only on some PCs, and only with apps run as administrator.");
-        var ram = Row("RAM", memPct, memPct >= 90 ? Pal.Red : memPct >= 75 ? Pal.Orange : Pal.Prayer,
-                      $"{m.MemUsed / gb:0.0} of {Math.Round(m.MemTotal / gb)} GB used", null,
-                      "Windows does not share the memory temperature with apps.");
+        var cpu = Row(L("CPU"), m.CpuUsage, Pal.Blue, m.CpuName, m.CpuTemp,
+                      L("Windows shares the CPU temperature only on some PCs, and only with apps run as administrator."));
+        var ram = Row(L("RAM"), memPct, memPct >= 90 ? Pal.Red : memPct >= 75 ? Pal.Orange : Pal.Prayer,
+                      L("{0} of {1} GB used", (m.MemUsed / gb).ToString("0.0", Lang.Culture), Math.Round(m.MemTotal / gb)), null,
+                      L("Windows does not share the memory temperature with apps."));
         var divider = new Border { Height = 1, Background = Pal.Track, Margin = new Thickness(0, 12, 0, 12) };
-        Root.Content = U.Card("CPU & RAM", "\u2699", U.V(0, cpu, divider, ram));
+        Root.Content = U.Card(L("CPU & RAM"), "\u2699", U.V(0, cpu, divider, ram));
     }
 
     static UIElement Row(string title, double usage, Brush color, string detail, double? temp, string noTempTip)
     {
         var s = AppSettings.S;
         var center = U.V(-3, U.T($"{Math.Round(usage)}%", 14, Pal.Text, FontWeights.Bold, digits: true),
-                         U.Upper("used", 7));
+                         U.Upper(L("used"), 7));
         ((FrameworkElement)center.Children[1]).HorizontalAlignment = HorizontalAlignment.Center;
         var ring = U.Ring(usage / 100, color, center);
-        var tempText = U.T(temp is double t ? $"Temp {s.FormatTemp(t)}" : "Temp —", 10.5, Pal.TempBrush(temp), FontWeights.Medium, digits: true);
+        var tempText = U.T(L("Temp {0}", temp is double t ? s.FormatTemp(t) : "—"), 10.5, Pal.TempBrush(temp), FontWeights.Medium, digits: true);
         if (temp == null) tempText.ToolTip = noTempTip;
         var texts = U.V(3, U.T(title, 12.5, Pal.Text, FontWeights.SemiBold), U.T(detail, 10.5, Pal.Text2), tempText);
         texts.VerticalAlignment = VerticalAlignment.Center;
         texts.Margin = new Thickness(12, 0, 0, 0);
         var g = new Grid();
+        // Keep the gauge's own drawing unmirrored in right-to-left; the grid still puts it on the right
+        ring.FlowDirection = FlowDirection.LeftToRight;
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.Children.Add(ring);
@@ -63,9 +65,9 @@ public sealed class BatteryCard
         var s = AppSettings.S;
         if (!m.HasBattery)
         {
-            var none = U.V(4, U.T("This PC has no battery.", 11.5, Pal.Text2),
-                           U.T("Battery details appear on laptops and tablets.", 10, Pal.Text3));
-            Root.Content = U.Card("Battery", "\u26A1", none);
+            var none = U.V(4, U.T(L("This PC has no battery."), 11.5, Pal.Text2),
+                           U.T(L("Battery details appear on laptops and tablets."), 10, Pal.Text3));
+            Root.Content = U.Card(L("Battery"), "\u26A1", none);
             return;
         }
 
@@ -73,16 +75,17 @@ public sealed class BatteryCard
         var pct = U.T($"{m.BatteryPercent}%", 14, Pal.Text, FontWeights.Bold, digits: true);
         UIElement center = m.IsCharging || m.OnPower ? U.V(-2, Centered(U.Sym("\u26A1", 9, Pal.Green)), pct) : pct;
         var ring = U.Ring(m.BatteryPercent / 100.0, color, center);
+        ring.FlowDirection = FlowDirection.LeftToRight;
 
-        string title = m.IsCharging ? "Charging"
-            : m.OnPower ? (m.BatteryPercent >= 99 ? "Fully charged" : "Plugged in · not charging")
-            : "On battery";
+        string title = m.IsCharging ? L("Charging")
+            : m.OnPower ? (m.BatteryPercent >= 99 ? L("Fully charged") : L("Plugged in · not charging"))
+            : L("On battery");
         string timeLine = m.MinutesRemaining is int mins
-            ? (m.IsCharging ? $"{U.Minutes(mins)} until full" : $"{U.Minutes(mins)} remaining")
-            : (m.OnPower && !m.IsCharging ? "Power adapter connected" : "Estimating time…");
+            ? (m.IsCharging ? L("{0} until full", U.Minutes(mins)) : L("{0} remaining", U.Minutes(mins)))
+            : (m.OnPower && !m.IsCharging ? L("Power adapter connected") : L("Estimating time…"));
         var texts = U.V(3, U.T(title, 12.5, Pal.Text, FontWeights.SemiBold), U.T(timeLine, 11, Pal.Text2, digits: true));
         if (!m.OnPower && m.LastCharge is { } lc && lc.Percent > m.BatteryPercent)
-            texts.Children.Add(U.T($"Used {lc.Percent - m.BatteryPercent}% since unplugged", 10, Pal.Text3).M(0, 3, 0, 0));
+            texts.Children.Add(U.T(L("Used {0}% since unplugged", lc.Percent - m.BatteryPercent), 10, Pal.Text3).M(0, 3, 0, 0));
         texts.VerticalAlignment = VerticalAlignment.Center;
         texts.Margin = new Thickness(12, 0, 0, 0);
         var top = new Grid();
@@ -92,8 +95,8 @@ public sealed class BatteryCard
         Grid.SetColumn(texts, 1);
         top.Children.Add(texts);
 
-        string timeValue = m.MinutesRemaining is int mm ? U.Minutes(mm) : m.OnPower && !m.IsCharging ? "On power" : "Estimating…";
-        string last = m.IsCharging ? "Charging now" : m.OnPower ? "Plugged in"
+        string timeValue = m.MinutesRemaining is int mm ? U.Minutes(mm) : m.OnPower && !m.IsCharging ? L("On power") : L("Estimating…");
+        string last = m.IsCharging ? L("Charging now") : m.OnPower ? L("Plugged in")
             : m.LastCharge is { } c ? $"{Ago(c.Date)} · {c.Percent}%" : "—";
         string capacity = m.CurrentMWh is int cur && m.FullChargeMWh is int full ? $"{cur / 1000.0:0.0} / {full / 1000.0:0.0} Wh" : "—";
         Brush? health = m.HealthPercent switch { < 70 => Pal.Red, < 80 => Pal.Orange, not null => Pal.Green, _ => null };
@@ -104,14 +107,14 @@ public sealed class BatteryCard
         for (int i = 0; i < 3; i++) tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var items = new[]
         {
-            U.Tile(m.IsCharging ? "Time to full" : "Time left", timeValue),
-            U.Tile("Last charged", last),
-            U.Tile("Since full charge", capacity),
-            U.Tile("Health", m.HealthPercent is int h ? $"{h}%" : "—", health),
-            U.Tile("Cycle count", m.CycleCount?.ToString() ?? "—"),
-            U.Tile("Temperature", m.BatteryTemp is double bt ? s.FormatTemp(bt) : "—", temp),
+            U.Tile(m.IsCharging ? L("Time to full") : L("Time left"), timeValue),
+            U.Tile(L("Last charged"), last),
+            U.Tile(L("Since full charge"), capacity),
+            U.Tile(L("Health"), m.HealthPercent is int h ? $"{h}%" : "—", health),
+            U.Tile(L("Cycle count"), m.CycleCount?.ToString() ?? "—"),
+            U.Tile(L("Temperature"), m.BatteryTemp is double bt ? s.FormatTemp(bt) : "—", temp),
         };
-        items[5].ToolTip = m.BatteryTemp == null ? "This PC does not share the battery temperature with apps." : null;
+        items[5].ToolTip = m.BatteryTemp == null ? L("This PC does not share the battery temperature with apps.") : null;
         for (int i = 0; i < items.Length; i++)
         {
             items[i].Margin = new Thickness(i % 2 == 1 ? 3 : 0, i >= 2 ? 6 : 0, i % 2 == 0 ? 3 : 0, 0);
@@ -119,7 +122,7 @@ public sealed class BatteryCard
             Grid.SetRow(items[i], i / 2);
             tiles.Children.Add(items[i]);
         }
-        Root.Content = U.Card("Battery", "\u26A1", U.V(10, top, tiles));
+        Root.Content = U.Card(L("Battery"), "\u26A1", U.V(10, top, tiles));
     }
 
     static FrameworkElement Centered(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Center; return e; }
@@ -127,10 +130,11 @@ public sealed class BatteryCard
     static string Ago(DateTime d)
     {
         var ago = DateTime.Now - d;
-        if (ago.TotalMinutes < 1) return "just now";
-        if (ago.TotalHours < 1) return $"{(int)ago.TotalMinutes}m ago";
-        if (ago.TotalDays < 1) return $"{(int)ago.TotalHours}h {ago.Minutes}m ago";
-        return $"{(int)ago.TotalDays}d ago";
+        if (ago.TotalMinutes < 1) return L("just now");
+        if (ago.TotalHours < 1) return L("{0} ago", Lang.Min((int)ago.TotalMinutes));
+        if (ago.TotalDays < 1) return L("{0} ago", Lang.HM((int)ago.TotalHours, ago.Minutes));
+        int days = (int)ago.TotalDays;
+        return L("{0} ago", Lang.IsArabic ? Lang.ArabicDays(days) : $"{days}d");
     }
 }
 
@@ -161,7 +165,7 @@ public sealed class TimeDateCard
     }
 
     string Key(DateTime now) =>
-        $"{now:yyyyMMdd}|{CalendarState.MonthIndex}|{CalendarState.Selected:yyyyMMdd}|{AppSettings.S.CalendarMode}|{AppSettings.S.HijriOffset}|{Pal.Dark}";
+        $"{now:yyyyMMdd}|{CalendarState.MonthIndex}|{CalendarState.Selected:yyyyMMdd}|{AppSettings.S.CalendarMode}|{AppSettings.S.HijriOffset}|{Pal.Dark}|{Lang.IsArabic}";
 
     public void Rebuild(DateTime now)
     {
@@ -177,7 +181,7 @@ public sealed class TimeDateCard
         var body = U.V(5, clockRow, DateStrip(now), MonthHeader(now), MonthGrid(now));
         var offset = TimeZoneInfo.Local.GetUtcOffset(now);
         string gmt = $"GMT{(offset < TimeSpan.Zero ? "-" : "+")}{Math.Abs(offset.Hours)}" + (offset.Minutes != 0 ? $":{Math.Abs(offset.Minutes):00}" : "");
-        Root.Content = U.Card("Time & Date", "\U0001F4C5", body, U.T(gmt, 9.5, Pal.Text2, FontWeights.Medium));
+        Root.Content = U.Card(L("Time & Date"), "\U0001F4C5", body, U.T(gmt, 9.5, Pal.Text2, FontWeights.Medium));
     }
 
     /// Milady | Hijri
@@ -187,8 +191,8 @@ public sealed class TimeDateCard
         foreach (var sys in Enum.GetValues<CalendarSystem>())
         {
             bool on = AppSettings.S.CalendarMode == sys;
-            var label = U.T(sys == CalendarSystem.Gregorian ? "Milady" : "Hijri", 9.5, on ? Pal.White : Pal.Text2, FontWeights.SemiBold);
-            row.Children.Add(U.Button(label, () => SwitchTo(sys), sys == CalendarSystem.Gregorian ? "Show the Gregorian (Milady) calendar" : "Show the Hijri calendar",
+            var label = U.T(sys == CalendarSystem.Gregorian ? L("Milady") : L("Hijri"), 9.5, on ? Pal.White : Pal.Text2, FontWeights.SemiBold);
+            row.Children.Add(U.Button(label, () => SwitchTo(sys), sys == CalendarSystem.Gregorian ? L("Show the Gregorian (Milady) calendar") : L("Show the Hijri calendar"),
                                       on ? Pal.Prayer : Pal.Clear, on ? Pal.Prayer : Pal.RowHover, 10, new Thickness(7, 2, 7, 3)));
         }
         return new Border { Background = Pal.Row, CornerRadius = new CornerRadius(12), Padding = new Thickness(2), Child = row, VerticalAlignment = VerticalAlignment.Center };
@@ -211,11 +215,22 @@ public sealed class TimeDateCard
         var day = CalendarState.Selected ?? now.Date;
         int diff = (day.Date - now.Date).Days;
         var h = new HijriDate(day, AppSettings.S.HijriOffset);
-        UIElement right = diff == 0 ? U.T("Today", 9.5, Pal.Prayer, FontWeights.SemiBold) : U.TodayButton(CalendarState.BackToToday, $"{U.RelativeDays(diff)} — back to today");
-        var line1 = U.Spread(U.T(day.ToString("dddd, d MMMM yyyy"), 11, Pal.Text, FontWeights.SemiBold), right);
-        var arabic = U.T($"{HijriDate.WeekdayArabic(day)} {h.Arabic}", 11, Pal.Prayer);
-        arabic.FlowDirection = FlowDirection.RightToLeft;
-        var line2 = U.Spread(U.T(h.English, 11, Pal.Prayer, FontWeights.SemiBold), arabic);
+        UIElement right = diff == 0 ? U.T(L("Today"), 9.5, Pal.Prayer, FontWeights.SemiBold) : U.TodayButton(CalendarState.BackToToday, L("{0} — back to today", U.RelativeDays(diff)));
+        var line1 = U.Spread(U.T(day.ToString($"dddd{Lang.Comma} d MMMM yyyy"), 11, Pal.Text, FontWeights.SemiBold), right);
+        // The app language first, the other language on the far side
+        Grid line2;
+        if (Lang.IsArabic)
+        {
+            var english = U.T(h.English, 11, Pal.Prayer);
+            english.FlowDirection = FlowDirection.LeftToRight;
+            line2 = U.Spread(U.T(h.Local, 11, Pal.Prayer, FontWeights.SemiBold), english);
+        }
+        else
+        {
+            var arabic = U.T($"{HijriDate.WeekdayArabic(day)} {h.Arabic}", 11, Pal.Prayer);
+            arabic.FlowDirection = FlowDirection.RightToLeft;
+            line2 = U.Spread(U.T(h.English, 11, Pal.Prayer, FontWeights.SemiBold), arabic);
+        }
         return new Border { Background = Pal.PrayerSoft, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 4, 7, 4), Child = U.V(1, line1, line2) };
     }
 
@@ -227,7 +242,7 @@ public sealed class TimeDateCard
 
         var title = U.T(model.Title + "  \u25BE", 12, Pal.Text, FontWeights.SemiBold);
         Border titleButton = null!;
-        titleButton = U.Button(title, () => OpenMonthMenu(titleButton, model), "Choose a month", null, Pal.RowHover, 6, new Thickness(6, 0, 6, 1));
+        titleButton = U.Button(title, () => OpenMonthMenu(titleButton, model), L("Choose a month"), null, Pal.RowHover, 6, new Thickness(6, 0, 6, 1));
         titleButton.HorizontalAlignment = HorizontalAlignment.Center;
         var sub = U.T(model.Subtitle, 9, Pal.Prayer, FontWeights.SemiBold);
         sub.HorizontalAlignment = HorizontalAlignment.Center;
@@ -237,8 +252,9 @@ public sealed class TimeDateCard
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var prev = Arrow("\u2039", "Previous month", () => Go(model.Index - 1));
-        var next = Arrow("\u203A", "Next month", () => Go(model.Index + 1));
+        // ‹ and › are mirrored characters, so in Arabic they point the other way on their own
+        var prev = Arrow("\u2039", L("Previous month"), () => Go(model.Index - 1));
+        var next = Arrow("\u203A", L("Next month"), () => Go(model.Index + 1));
         g.Children.Add(prev);
         Grid.SetColumn(middle, 1); g.Children.Add(middle);
         Grid.SetColumn(next, 2); g.Children.Add(next);
@@ -268,8 +284,8 @@ public sealed class TimeDateCard
     static void OpenMonthMenu(FrameworkElement target, MonthModel model)
     {
         var sys = AppSettings.S.CalendarMode;
-        var names = sys == CalendarSystem.Gregorian ? CultureInfo.CurrentCulture.DateTimeFormat.MonthNames.Take(12).ToArray() : HijriDate.MonthsEnglish;
-        var menu = new ContextMenu { PlacementTarget = target, Placement = PlacementMode.Bottom };
+        var names = sys == CalendarSystem.Gregorian ? Lang.Culture.DateTimeFormat.MonthNames.Take(12).ToArray() : HijriDate.MonthsLocal;
+        var menu = new ContextMenu { PlacementTarget = target, Placement = PlacementMode.Bottom, FlowDirection = Lang.Direction };
         for (int m = 0; m < 12; m++)
         {
             int month = m;
@@ -278,11 +294,11 @@ public sealed class TimeDateCard
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
-        var prevYear = new MenuItem { Header = $"Previous year ({model.Year - 1})" };
+        var prevYear = new MenuItem { Header = L("Previous year ({0})", model.Year - 1) };
         prevYear.Click += (_, _) => Go(model.Index - 12);
-        var nextYear = new MenuItem { Header = $"Next year ({model.Year + 1})" };
+        var nextYear = new MenuItem { Header = L("Next year ({0})", model.Year + 1) };
         nextYear.Click += (_, _) => Go(model.Index + 12);
-        var thisMonth = new MenuItem { Header = "This month" };
+        var thisMonth = new MenuItem { Header = L("This month") };
         thisMonth.Click += (_, _) => { CalendarState.MonthIndex = null; CalendarState.Notify(); };
         menu.Items.Add(prevYear); menu.Items.Add(nextYear); menu.Items.Add(new Separator()); menu.Items.Add(thisMonth);
         PanelWindow.TrackMenu(menu);
@@ -296,7 +312,7 @@ public sealed class TimeDateCard
         var sys = s.CalendarMode;
         int todayIndex = MonthModel.IndexOf(now, sys, s.HijriOffset);
         var model = new MonthModel(CalendarState.MonthIndex ?? todayIndex, sys, s.HijriOffset);
-        var fmt = CultureInfo.CurrentCulture.DateTimeFormat;
+        var fmt = Lang.Culture.DateTimeFormat;
         int firstDay = (int)fmt.FirstDayOfWeek;
         int lead = ((int)model.Days[0].DayOfWeek - firstDay + 7) % 7;
         int rows = (lead + model.Days.Count + 6) / 7;
@@ -305,7 +321,7 @@ public sealed class TimeDateCard
         var weekdays = new UniformGrid { Columns = 7 };
         for (int i = 0; i < 7; i++)
         {
-            var w = U.T(fmt.ShortestDayNames[(i + firstDay) % 7], 8.5, Pal.Text3, FontWeights.SemiBold);
+            var w = U.T(Lang.WeekdayLetter((i + firstDay) % 7), 8.5, Pal.Text3, FontWeights.SemiBold);
             w.HorizontalAlignment = HorizontalAlignment.Center;
             weekdays.Children.Add(w);
         }
@@ -328,12 +344,12 @@ public sealed class TimeDateCard
         string main, small; bool smallIsMonth;
         if (sys == CalendarSystem.Gregorian)
         {
-            main = day.Day.ToString(); smallIsMonth = h.Day == 1; small = smallIsMonth ? h.MonthShort : h.Day.ToString();
+            main = day.Day.ToString(); smallIsMonth = h.Day == 1; small = smallIsMonth ? h.MonthShortLocal : h.Day.ToString();
         }
         else
         {
             main = h.Day.ToString(); smallIsMonth = day.Day == 1;
-            small = smallIsMonth ? CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedMonthName(day.Month) : day.Day.ToString();
+            small = smallIsMonth ? Lang.Culture.DateTimeFormat.GetAbbreviatedMonthName(day.Month) : day.Day.ToString();
         }
 
         var big = U.T(main, 10.5, isToday ? Pal.White : friday ? Pal.Prayer : Pal.Text, isToday || isSelected ? FontWeights.Bold : FontWeights.Medium, digits: true);
@@ -350,7 +366,7 @@ public sealed class TimeDateCard
         {
             CalendarState.Selected = isSelected || isToday ? null : day.Date;
             CalendarState.Notify();
-        }, $"{day:D}\n{h.English}  ·  {h.Arabic}", isToday ? Pal.Prayer : Pal.Clear, isToday ? Pal.Prayer : Pal.RowHover, 5);
+        }, $"{day:D}\n{h.BothLanguages}", isToday ? Pal.Prayer : Pal.Clear, isToday ? Pal.Prayer : Pal.RowHover, 5);
         cell.Height = height - 1;
         cell.Margin = new Thickness(1, 0, 1, 1);
         if (isSelected)
@@ -377,7 +393,7 @@ public sealed class PrayerCard
         var k = Key(now, loc, schedule);
         if (k != key) { Rebuild(now, loc, schedule, k); return; }
         if (countdown != null && schedule != null)
-            countdown.Text = $"{schedule.Next.Name()} in {PrayerSchedule.Countdown(now, schedule.NextTime)}";
+            countdown.Text = L("{0} in {1}", schedule.Next.Name(), PrayerSchedule.Countdown(now, schedule.NextTime));
     }
 
     public void Rebuild(DateTime now) => Rebuild(now, LocationService.Resolved(), null, null);
@@ -388,7 +404,7 @@ public sealed class PrayerCard
         var modes = string.Join(",", Enum.GetValues<Prayer>().Select(p => s.AlertModeFor(p)));
         var r = PrayerReminder.Shared;
         return $"{now:yyyyMMdd}|{loc}|{sc?.Next}|{sc?.NextTime:HHmm}|{CalendarState.Selected:yyyyMMdd}|{modes}|{s.RemindersEnabled}|{s.AthanVoice}|" +
-               $"{s.Method}|{s.HanafiAsr}|{s.HijriOffset}|{r.Banner?.Title}|{AthanPlayer.Shared.IsPlaying}|{LocationService.Shared.Status}|{Pal.Dark}";
+               $"{s.Method}|{s.HanafiAsr}|{s.HijriOffset}|{r.Banner?.Title}|{AthanPlayer.Shared.IsPlaying}|{LocationService.Shared.Status}|{Pal.Dark}|{Lang.IsArabic}";
     }
 
     void Rebuild(DateTime now, ResolvedLocation? loc, PrayerSchedule? schedule, string? k)
@@ -410,14 +426,14 @@ public sealed class PrayerCard
         if (loc == null || schedule == null)
         {
             var loc2 = LocationService.Shared;
-            var msg = U.T(loc2.Status.Length > 0 ? loc2.Status : "Waiting for your location…", 11, Pal.Text2);
+            var msg = U.T(loc2.Status.Length > 0 ? L(loc2.Status) : L("Waiting for your location…"), 11, Pal.Text2);
             msg.TextWrapping = TextWrapping.Wrap;
             body.Children.Add(msg);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-            if (loc2.Denied) buttons.Children.Add(Pill("Open Location Settings", LocationService.OpenPrivacySettings).M(0, 0, 6, 0));
-            buttons.Children.Add(Pill("Choose a city…", () => SettingsWindow.ShowWindow()));
+            if (loc2.Denied) buttons.Children.Add(Pill(L("Open Location Settings"), LocationService.OpenPrivacySettings).M(0, 0, 6, 0));
+            buttons.Children.Add(Pill(L("Choose a city…"), () => SettingsWindow.ShowWindow()));
             body.Children.Add(buttons);
-            Root.Content = U.Card("Prayer Times", "\u262A", body, trailing);
+            Root.Content = U.Card(L("Prayer Times"), "\u262A", body, trailing);
             return;
         }
 
@@ -438,7 +454,7 @@ public sealed class PrayerCard
             bool isPast = otherDay == null && times.TryGetValue(p, out var tp) && tp < now;
             body.Children.Add(Row(p, times.TryGetValue(p, out var t) ? t : null, isNext, isPast));
         }
-        Root.Content = U.Card("Prayer Times", "\u262A", body, trailing);
+        Root.Content = U.Card(L("Prayer Times"), "\u262A", body, trailing);
     }
 
     UIElement StatusLine(PrayerSchedule schedule, DateTime now)
@@ -448,24 +464,24 @@ public sealed class PrayerCard
         if (athan.IsPlaying)
         {
             var left = U.H(5, U.Sym("\U0001F50A", 10.5, Pal.Prayer),
-                           U.T($"Athan {s.AthanVoice.Title()}" + (athan.Prayer is Prayer ap ? $" · {ap.Name()}" : ""), 10.5, Pal.Prayer, FontWeights.SemiBold));
-            var stop = U.Button(U.H(3, U.T("\u25A0", 9, Pal.White), U.T("Stop", 9.5, Pal.White, FontWeights.Bold)), () => athan.Stop(),
-                                "Stop the Athan", Pal.Prayer, Pal.PrayerHover, 10, new Thickness(8, 2, 8, 3));
+                           U.T(L("Athan {0}", s.AthanVoice.Title()) + (athan.Prayer is Prayer ap ? $" · {ap.Name()}" : ""), 10.5, Pal.Prayer, FontWeights.SemiBold));
+            var stop = U.Button(U.H(3, U.T("\u25A0", 9, Pal.White), U.T(L("Stop"), 9.5, Pal.White, FontWeights.Bold)), () => athan.Stop(),
+                                L("Stop the Athan"), Pal.Prayer, Pal.PrayerHover, 10, new Thickness(8, 2, 8, 3));
             return U.Spread(left, stop);
         }
-        countdown = U.T($"{schedule.Next.Name()} in {PrayerSchedule.Countdown(now, schedule.NextTime)}", 10.5, Pal.Prayer, FontWeights.SemiBold, digits: true);
+        countdown = U.T(L("{0} in {1}", schedule.Next.Name(), PrayerSchedule.Countdown(now, schedule.NextTime)), 10.5, Pal.Prayer, FontWeights.SemiBold, digits: true);
         UIElement right;
         if (s.RemindersEnabled)
         {
             var mode = s.AlertModeFor(schedule.Next);
             right = U.H(3, U.Sym(mode.Glyph(), 9, Pal.Text2),
-                        U.T(mode == AlertMode.Athan ? s.AthanVoice.Title() : mode.ToString(), 9.5, Pal.Text2));
-            ((FrameworkElement)right).ToolTip = $"What happens at {schedule.Next.Name()} — change it with the icons below or in Settings";
+                        U.T(mode == AlertMode.Athan ? s.AthanVoice.Title() : mode.Title(), 9.5, Pal.Text2));
+            ((FrameworkElement)right).ToolTip = L("What happens at {0} — change it with the icons below or in Settings", schedule.Next.Name());
         }
         else
         {
-            right = U.Button(U.H(3, U.Sym(AlertMode.Off.Glyph(), 9, Pal.Text2), U.T("Alerts off", 9.5, Pal.Text2, FontWeights.Medium)),
-                             () => { s.RemindersEnabled = true; s.Save(); }, "Every Athan and reminder is off — click to turn them back on",
+            right = U.Button(U.H(3, U.Sym(AlertMode.Off.Glyph(), 9, Pal.Text2), U.T(L("Alerts off"), 9.5, Pal.Text2, FontWeights.Medium)),
+                             () => { s.RemindersEnabled = true; s.Save(); }, L("Every Athan and reminder is off — click to turn them back on"),
                              null, Pal.RowHover, 6, new Thickness(4, 1, 4, 1));
         }
         return U.Spread(countdown, right);
@@ -476,7 +492,7 @@ public sealed class PrayerCard
     {
         var h = new HijriDate(day, AppSettings.S.HijriOffset);
         var left = U.H(5, U.Sym("\U0001F4C5", 10, Pal.Prayer),
-                       U.V(0, U.T($"{day:ddd, d MMM} · {h.Day} {h.MonthEnglish}", 10.5, Pal.Prayer, FontWeights.SemiBold),
+                       U.V(0, U.T($"{day.ToString($"ddd{Lang.Comma} d MMM")} · {h.Day} {h.MonthLocal}", 10.5, Pal.Prayer, FontWeights.SemiBold),
                               U.T(U.RelativeDays((day.Date - now.Date).Days), 9, Pal.Text2)));
         var today = U.TodayButton(CalendarState.BackToToday);
         today.VerticalAlignment = VerticalAlignment.Center;
@@ -486,7 +502,7 @@ public sealed class PrayerCard
     static UIElement Banner(ReminderBanner b)
     {
         var texts = U.V(0, U.T(b.Title, 11, Pal.White, FontWeights.SemiBold), U.T(b.Body, 10, Pal.White));
-        var close = U.Button(U.T("\u2715", 10, Pal.White, FontWeights.Bold), PrayerReminder.Shared.DismissBanner, "Dismiss",
+        var close = U.Button(U.T("\u2715", 10, Pal.White, FontWeights.Bold), PrayerReminder.Shared.DismissBanner, L("Dismiss"),
                              null, Pal.PrayerHover, 8, new Thickness(4, 1, 4, 2));
         close.VerticalAlignment = VerticalAlignment.Center;
         return new Border
@@ -504,8 +520,8 @@ public sealed class PrayerCard
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         var glyph = U.Sym(p.Glyph(), 10.5, isNext ? Pal.Prayer : Pal.Text2);
         var name = U.T(p.Name(), 12, Pal.Text, isNext ? FontWeights.SemiBold : FontWeights.Normal);
-        var arabic = U.T(p.Arabic(), 11, Pal.Text2).M(7, 0, 0, 0);
-        var names = U.H(0, name, arabic);
+        // In Arabic the name already is the Arabic one
+        var names = Lang.IsArabic ? U.H(0, name) : U.H(0, name, U.T(p.Arabic(), 11, Pal.Text2).M(7, 0, 0, 0));
         Grid.SetColumn(names, 1);
         g.Children.Add(glyph);
         g.Children.Add(names);
@@ -513,7 +529,7 @@ public sealed class PrayerCard
         {
             var mode = s.AlertModeFor(p);
             var bell = U.Button(U.Sym(mode.Glyph(), 9.5, mode == AlertMode.Off ? Pal.Text3 : Pal.Prayer), () => s.CycleAlertMode(p),
-                                $"{p.Name()}: {mode} — click to change", null, Pal.RowHover, 5, new Thickness(3, 0, 3, 1));
+                                L("{0}: {1} — click to change", p.Name(), mode.Title()), null, Pal.RowHover, 5, new Thickness(3, 0, 3, 1));
             bell.Margin = new Thickness(0, 0, 8, 0);
             Grid.SetColumn(bell, 3);
             g.Children.Add(bell);
@@ -565,7 +581,7 @@ public sealed class ClipboardCard
         UIElement? trailing = null;
         if (store.Items.Count > 0)
         {
-            var trash = U.Button(U.Sym("\U0001F5D1", 10, Pal.Text2), store.ClearUnpinned, "Clear history (keeps pinned)", null, Pal.RowHover, 5, new Thickness(3, 0, 3, 1));
+            var trash = U.Button(U.Sym("\U0001F5D1", 10, Pal.Text2), store.ClearUnpinned, L("Clear history (keeps pinned)"), null, Pal.RowHover, 5, new Thickness(3, 0, 3, 1));
             trailing = U.H(6, U.T(store.Items.Count.ToString(), 10, Pal.Text2, FontWeights.Medium, digits: true), trash);
         }
 
@@ -574,7 +590,7 @@ public sealed class ClipboardCard
         {
             var icon = U.Sym("\U0001F4CB", 22, Pal.Text3);
             icon.HorizontalAlignment = HorizontalAlignment.Center;
-            var text = U.T("Copy any text or image and it will be saved here.\nYou can also drop files on this box.", 11, Pal.Text2);
+            var text = U.T(L("Copy any text or image and it will be saved here.\nYou can also drop files on this box."), 11, Pal.Text2);
             text.TextAlignment = TextAlignment.Center;
             text.TextWrapping = TextWrapping.Wrap;
             var v = U.V(6, icon, text);
@@ -591,7 +607,7 @@ public sealed class ClipboardCard
             sv.Loaded += (_, _) => sv.ScrollToVerticalOffset(scroll);
             body = sv;
         }
-        card = U.Card("Clipboard", "\U0001F4CB", body, trailing);
+        card = U.Card(L("Clipboard"), "\U0001F4CB", body, trailing);
         Root.Content = card;
     }
 
@@ -604,6 +620,7 @@ public sealed class ClipboardCard
             {
                 Width = 34, Height = 34, CornerRadius = new CornerRadius(7), ClipToBounds = true,
                 Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill },
+                FlowDirection = FlowDirection.LeftToRight,   // never show a copied picture mirrored
             };
         else
         {
@@ -614,22 +631,22 @@ public sealed class ClipboardCard
 
         string title = item.Kind == ClipKind.Text
             ? (item.Text ?? "").Trim().Replace("\r", " ").Replace("\n", " ")
-            : $"Image · {item.Width}×{item.Height}";
+            : $"{L("Image")} · {item.Width}×{item.Height}";
         var titleText = U.T(title, 11.5, Pal.Text);
         titleText.TextWrapping = TextWrapping.Wrap;
         titleText.MaxHeight = 32;
-        var sub = U.T(item.Pinned ? $"Pinned · {U.Ago(item.Date)}" : U.Ago(item.Date), 9.5, Pal.Text3);
+        var sub = U.T(item.Pinned ? L("Pinned · {0}", U.Ago(item.Date)) : U.Ago(item.Date), 9.5, Pal.Text3);
         var texts = U.V(2, titleText, sub).M(8, 0, 4, 0);
         texts.VerticalAlignment = VerticalAlignment.Center;
 
         UIElement actions;
         if (copiedId == item.Id)
-            actions = U.T("\u2713 Copied", 10, Pal.Green, FontWeights.SemiBold);
+            actions = U.T("\u2713 " + L("Copied"), 10, Pal.Green, FontWeights.SemiBold);
         else
         {
             var pin = U.Button(U.Sym("\U0001F4CC", 10, item.Pinned ? Pal.Blue : Pal.Text2), () => store.TogglePin(item),
-                               item.Pinned ? "Unpin" : "Pin (never removed)", null, Pal.RowHover, 5, new Thickness(4, 2, 4, 2));
-            var del = U.Button(U.T("\u2715", 10, Pal.Text2, FontWeights.Bold), () => store.Delete(item), "Delete", null, Pal.RowHover, 5, new Thickness(4, 2, 4, 2));
+                               item.Pinned ? L("Unpin") : L("Pin (never removed)"), null, Pal.RowHover, 5, new Thickness(4, 2, 4, 2));
+            var del = U.Button(U.T("\u2715", 10, Pal.Text2, FontWeights.Bold), () => store.Delete(item), L("Delete"), null, Pal.RowHover, 5, new Thickness(4, 2, 4, 2));
             pin.Opacity = item.Pinned ? 1 : 0.4;
             del.Opacity = 0.4;
             actions = U.H(1, pin, del);
@@ -644,7 +661,7 @@ public sealed class ClipboardCard
         Grid.SetColumn(texts, 1); grid.Children.Add(texts);
         Grid.SetColumn(actions, 2); grid.Children.Add(actions);
 
-        var row = U.Button(grid, () => Copy(item), "Click to copy", Pal.Row, Pal.RowHover, 10, new Thickness(6));
+        var row = U.Button(grid, () => Copy(item), L("Click to copy"), Pal.Row, Pal.RowHover, 10, new Thickness(6));
         row.Margin = new Thickness(0, 0, 0, 5);
         row.MouseEnter += (_, _) => { if (actions is StackPanel sp) foreach (UIElement c in sp.Children) c.Opacity = 1; };
         row.MouseLeave += (_, _) =>
@@ -652,13 +669,13 @@ public sealed class ClipboardCard
             if (actions is StackPanel sp && sp.Children.Count == 2) { sp.Children[0].Opacity = item.Pinned ? 1 : 0.4; sp.Children[1].Opacity = 0.4; }
         };
 
-        var menu = new ContextMenu();
+        var menu = new ContextMenu { FlowDirection = Lang.Direction };
         void Add(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
-        Add("Copy", () => Copy(item));
-        Add(item.Pinned ? "Unpin" : "Pin", () => store.TogglePin(item));
-        Add("Save to Downloads", () => store.SaveToDownloads(item));
+        Add(L("Copy"), () => Copy(item));
+        Add(item.Pinned ? L("Unpin") : L("Pin"), () => store.TogglePin(item));
+        Add(L("Save to Downloads"), () => store.SaveToDownloads(item));
         menu.Items.Add(new Separator());
-        Add("Delete", () => store.Delete(item));
+        Add(L("Delete"), () => store.Delete(item));
         PanelWindow.TrackMenu(menu);
         row.ContextMenu = menu;
         return row;

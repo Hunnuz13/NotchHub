@@ -21,12 +21,14 @@ public static class Program
 public sealed class App : Application
 {
     Forms.NotifyIcon? tray;
-    Forms.ToolStripMenuItem? stopAthanItem;
+    Forms.ToolStripMenuItem? stopAthanItem, settingsItem, quitItem;
+    Forms.ContextMenuStrip? trayMenu;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Lang.Apply();
         ApplyControlTheme();
 
         ClipboardStore.Shared.Start();
@@ -36,8 +38,17 @@ public sealed class App : Application
         SetupTray(panel);
 
         var theme = AppSettings.S.Theme;
+        var language = AppSettings.S.Language;
         AppSettings.Changed += () =>
         {
+            if (AppSettings.S.Language != language)
+            {
+                language = AppSettings.S.Language;
+                Lang.Apply();
+                UpdateTrayTexts();
+                panel.ApplyLanguage();
+                LocationService.Shared.Start(true);   // the city name again, in the new language
+            }
             if (AppSettings.S.Theme == theme) return;
             theme = AppSettings.S.Theme;
             ApplyControlTheme();
@@ -68,12 +79,15 @@ public sealed class App : Application
 
     void SetupTray(PanelWindow panel)
     {
-        var menu = new Forms.ContextMenuStrip();
-        stopAthanItem = new Forms.ToolStripMenuItem("Stop Athan", null, (_, _) => AthanPlayer.Shared.Stop()) { Visible = false };
+        var menu = trayMenu = new Forms.ContextMenuStrip();
+        stopAthanItem = new Forms.ToolStripMenuItem("", null, (_, _) => AthanPlayer.Shared.Stop()) { Visible = false };
         menu.Items.Add(stopAthanItem);
-        menu.Items.Add(new Forms.ToolStripMenuItem("Settings…", null, (_, _) => SettingsWindow.ShowWindow()));
+        settingsItem = new Forms.ToolStripMenuItem("", null, (_, _) => SettingsWindow.ShowWindow());
+        menu.Items.Add(settingsItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(new Forms.ToolStripMenuItem("Quit NotchHub", null, (_, _) => Quit()));
+        quitItem = new Forms.ToolStripMenuItem("", null, (_, _) => Quit());
+        menu.Items.Add(quitItem);
+        UpdateTrayTexts();
 
         tray = new Forms.NotifyIcon
         {
@@ -87,8 +101,18 @@ public sealed class App : Application
         AthanPlayer.Shared.Changed += () =>
         {
             stopAthanItem.Visible = AthanPlayer.Shared.IsPlaying;
-            tray.Text = AthanPlayer.Shared.IsPlaying ? "NotchHub · Athan playing" : "NotchHub";
+            tray.Text = AthanPlayer.Shared.IsPlaying ? L("NotchHub · Athan playing") : "NotchHub";
         };
+    }
+
+    /// Tray menu in the app language, right-to-left for Arabic
+    void UpdateTrayTexts()
+    {
+        if (trayMenu == null) return;
+        stopAthanItem!.Text = L("Stop Athan");
+        settingsItem!.Text = L("Settings…");
+        quitItem!.Text = L("Quit NotchHub");
+        trayMenu.RightToLeft = Lang.IsArabic ? Forms.RightToLeft.Yes : Forms.RightToLeft.No;
     }
 
     /// The light icon on a light taskbar, the dark icon on a dark one

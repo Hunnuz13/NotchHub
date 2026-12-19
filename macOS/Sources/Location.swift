@@ -63,9 +63,9 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         status = ""
         d.set(loc.coordinate.latitude, forKey: "lastLat")
         d.set(loc.coordinate.longitude, forKey: "lastLon")
-        CLGeocoder().reverseGeocodeLocation(loc) { [weak self] marks, _ in
+        CLGeocoder().reverseGeocodeLocation(loc, preferredLocale: Lang.locale) { [weak self] marks, _ in
             guard let self, let m = marks?.first else { return }
-            let name = [m.locality, m.country].compactMap { $0 }.joined(separator: ", ")
+            let name = [m.locality, m.country].compactMap { $0 }.joined(separator: Lang.isArabic ? "، " : ", ")
             DispatchQueue.main.async {
                 self.city = name.isEmpty ? nil : name
                 self.d.set(self.city, forKey: "lastCity")
@@ -80,13 +80,13 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
 
 enum CLGeocoderHelper {
     static func find(_ query: String, completion: @escaping (Result<ResolvedLocation, Error>) -> Void) {
-        CLGeocoder().geocodeAddressString(query) { marks, error in
+        CLGeocoder().geocodeAddressString(query, in: nil, preferredLocale: Lang.locale) { marks, error in
             DispatchQueue.main.async {
                 guard let m = marks?.first, let loc = m.location else {
                     completion(.failure(error ?? NSError(domain: "NotchHub", code: 1)))
                     return
                 }
-                let name = [m.locality ?? m.name, m.country].compactMap { $0 }.joined(separator: ", ")
+                let name = [m.locality ?? m.name, m.country].compactMap { $0 }.joined(separator: Lang.isArabic ? "، " : ", ")
                 completion(.success(ResolvedLocation(latitude: loc.coordinate.latitude,
                                                      longitude: loc.coordinate.longitude, name: name)))
             }

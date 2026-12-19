@@ -76,6 +76,9 @@ public sealed class PanelWindow : Window
         root.Children.Add(shape);
         Content = root;
 
+        NumberSubstitution.SetSubstitution(cardsHost, NumberSubstitutionMethod.European);
+        cardsHost.FlowDirection = Lang.Direction;
+        cardsHost.Language = System.Windows.Markup.XmlLanguage.GetLanguage(Lang.IsArabic ? "ar-EG" : "en-US");
         ApplyTheme();
         Layout();
 
@@ -106,6 +109,14 @@ public sealed class PanelWindow : Window
     {
         Pal.Apply(AppSettings.S.Theme);
         shape.Background = Pal.Panel;
+        RefreshAll();
+    }
+
+    /// Arabic lays the panel out right to left; digits stay Western (0–9).
+    public void ApplyLanguage()
+    {
+        cardsHost.FlowDirection = Lang.Direction;
+        cardsHost.Language = System.Windows.Markup.XmlLanguage.GetLanguage(Lang.IsArabic ? "ar-EG" : "en-US");
         RefreshAll();
     }
 

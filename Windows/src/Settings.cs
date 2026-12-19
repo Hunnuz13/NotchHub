@@ -30,6 +30,7 @@ public sealed class AppSettings
     public static AppSettings S { get; } = Load();
     public static event Action? Changed;
 
+    public AppLanguage Language { get; set; } = AppLanguage.System;
     public AppTheme Theme { get; set; } = AppTheme.System;
     public TempUnit TempUnit { get; set; } = TempUnit.Celsius;
     public CalcMethod Method { get; set; } = CalcMethod.MWL;

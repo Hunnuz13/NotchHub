@@ -8,9 +8,9 @@ enum AppTheme: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .system: return "Match System"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .system: return L("Match System")
+        case .light: return L("Light")
+        case .dark: return L("Dark")
         }
     }
     var appearance: NSAppearance? {
@@ -36,6 +36,13 @@ final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     private let d = UserDefaults.standard
 
+    @Published var language: AppLanguage {
+        didSet {
+            d.set(language.rawValue, forKey: "language")
+            // Look up the city name again, in the new language
+            DispatchQueue.main.async { LocationProvider.shared.start(force: true) }
+        }
+    }
     @Published var theme: AppTheme { didSet { d.set(theme.rawValue, forKey: "theme"); applyTheme() } }
     @Published var method: CalcMethod { didSet { d.set(method.rawValue, forKey: "method") } }
     @Published var hanafiAsr: Bool { didSet { d.set(hanafiAsr, forKey: "hanafiAsr") } }
@@ -57,6 +64,7 @@ final class AppSettings: ObservableObject {
     @Published var calendarMode: CalendarSystem { didSet { d.set(calendarMode.rawValue, forKey: "calendarMode") } }
 
     private init() {
+        language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .system
         theme = AppTheme(rawValue: d.string(forKey: "theme") ?? "") ?? .system
         method = CalcMethod(rawValue: d.string(forKey: "method") ?? "") ?? .mwl
         hanafiAsr = d.bool(forKey: "hanafiAsr")
@@ -111,10 +119,10 @@ func resolvedLocation(_ s: AppSettings, _ p: LocationProvider) -> ResolvedLocati
     if s.useManualLocation {
         guard s.manualLatitude != 0 || s.manualLongitude != 0 else { return nil }
         return ResolvedLocation(latitude: s.manualLatitude, longitude: s.manualLongitude,
-                                name: s.manualCity.isEmpty ? "Custom location" : s.manualCity)
+                                name: s.manualCity.isEmpty ? L("Custom location") : s.manualCity)
     }
     guard let c = p.coordinate else { return nil }
-    return ResolvedLocation(latitude: c.latitude, longitude: c.longitude, name: p.city ?? "Current location")
+    return ResolvedLocation(latitude: c.latitude, longitude: c.longitude, name: p.city ?? L("Current location"))
 }
 
 // MARK: - Settings window
@@ -126,18 +134,21 @@ final class SettingsWindowController {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 680),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "NotchHub Settings"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView())
             w.center()
             window = w
         }
+        window?.title = L("NotchHub Settings")
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
 }
 
 extension SettingsWindowController {
+    /// Keeps the window title in the app language.
+    static func updateTitle() { window?.title = L("NotchHub Settings") }
+
     /// Testing aid: scrolls the settings form down to `y` points.
     static func scroll(to y: Double) {
         func find(_ v: NSView) -> NSScrollView? {
@@ -145,7 +156,7 @@ extension SettingsWindowController {
             for sub in v.subviews { if let s = find(sub) { return s } }
             return nil
         }
-        guard let view = NSApp.windows.first(where: { $0.title == "NotchHub Settings" })?.contentView,
+        guard let view = window?.contentView,
               let scroll = find(view) else { return }
         scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
         scroll.reflectScrolledClipView(scroll.contentView)
@@ -170,114 +181,120 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Appearance") {
-                Picker("Theme", selection: $settings.theme) {
-                    ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
+            Section(L("Appearance")) {
+                Picker(L("Language"), selection: $settings.language) {
+                    ForEach(Lang.ordered(AppLanguage.allCases)) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Picker("Temperature", selection: $settings.tempUnit) {
-                    ForEach(TempUnit.allCases) { Text($0.title).tag($0) }
+                Text(L("Match System uses Arabic when your Mac is in Arabic, and English for any other language."))
+                    .font(.caption).foregroundStyle(.secondary)
+                Picker(L("Theme"), selection: $settings.theme) {
+                    ForEach(Lang.ordered(AppTheme.allCases)) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Picker(L("Temperature"), selection: $settings.tempUnit) {
+                    ForEach(Lang.ordered(TempUnit.allCases)) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
             }
 
-            Section("Prayer Times") {
-                Picker("Calculation method", selection: $settings.method) {
+            Section(L("Prayer Times")) {
+                Picker(L("Calculation method"), selection: $settings.method) {
                     ForEach(CalcMethod.allCases) { Text($0.title).tag($0) }
                 }
-                Picker("Asr", selection: $settings.hanafiAsr) {
-                    Text("Standard (Shafi, Maliki, Hanbali)").tag(false)
-                    Text("Hanafi").tag(true)
+                Picker(L("Asr"), selection: $settings.hanafiAsr) {
+                    Text(L("Standard (Shafi, Maliki, Hanbali)")).tag(false)
+                    Text(L("Hanafi")).tag(true)
                 }
-                Picker("Location", selection: $settings.useManualLocation) {
-                    Text("Automatic").tag(false)
-                    Text("Choose a city").tag(true)
+                Picker(L("Location"), selection: $settings.useManualLocation) {
+                    ForEach(Lang.ordered([false, true]), id: \.self) { manual in
+                        Text(manual ? L("Choose a city") : L("Automatic")).tag(manual)
+                    }
                 }
                 .pickerStyle(.segmented)
 
                 if settings.useManualLocation {
                     HStack {
-                        TextField("City, country", text: $ui.citySearch)
+                        TextField(L("City, country"), text: $ui.citySearch)
                             .onSubmit(findCity)
-                        Button("Find", action: findCity)
+                        Button(L("Find"), action: findCity)
                     }
                     if !settings.manualCity.isEmpty {
-                        LabeledContent("Selected", value: settings.manualCity)
+                        LabeledContent(L("Selected"), value: settings.manualCity)
                     }
                     if !ui.searchMessage.isEmpty {
                         Text(ui.searchMessage).font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
-                    LabeledContent("Current", value: location.city ?? "Unknown")
+                    LabeledContent(L("Current"), value: location.city ?? L("Unknown"))
                     if !location.status.isEmpty {
-                        Text(location.status).font(.caption).foregroundStyle(.secondary)
+                        Text(L(location.status)).font(.caption).foregroundStyle(.secondary)
                     }
                     if location.denied {
-                        Button("Open Location Settings") { PrivacySettings.openLocation() }
+                        Button(L("Open Location Settings")) { PrivacySettings.openLocation() }
                     } else {
-                        Button("Refresh location") { location.start(force: true) }
+                        Button(L("Refresh location")) { location.start(force: true) }
                     }
                 }
             }
 
-            Section("Hijri Date") {
+            Section(L("Hijri Date")) {
                 Stepper(value: $settings.hijriOffset, in: -2...2) {
-                    LabeledContent("Adjust by", value: settings.hijriOffset == 0 ? "No change"
-                                   : "\(settings.hijriOffset > 0 ? "+" : "")\(settings.hijriOffset) day\(abs(settings.hijriOffset) == 1 ? "" : "s")")
+                    LabeledContent(L("Adjust by"), value: settings.hijriOffset == 0 ? L("No change") : offsetText)
                 }
                 let h = HijriDate(Date(), offset: settings.hijriOffset)
-                LabeledContent("Today", value: "\(h.english)  ·  \(h.arabic)")
-                Text("Based on the Umm al-Qura calendar. Adjust it if your country's moon sighting differs.")
+                LabeledContent(L("Today"), value: h.bothLanguages)
+                Text(L("Based on the Umm al-Qura calendar. Adjust it if your country's moon sighting differs."))
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Prayer Alerts") {
+            Section(L("Prayer Alerts")) {
                 Toggle(isOn: $settings.remindersEnabled) {
-                    Text("Prayer alerts")
-                    Text("Turn off to silence every Athan and reminder.")
+                    Text(L("Prayer alerts"))
+                    Text(L("Turn off to silence every Athan and reminder."))
                 }
                 if settings.remindersEnabled {
                     ForEach(Prayer.allCases) { p in
                         Picker(selection: Binding(get: { settings.alertMode(p) },
                                                   set: { settings.setAlertMode($0, for: p) })) {
-                            ForEach(AlertMode.choices(for: p)) { Text($0.title).tag($0) }
+                            ForEach(Lang.ordered(AlertMode.choices(for: p))) { Text($0.title).tag($0) }
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: p.symbol).frame(width: 18)
                                 Text(p.name)
-                                Text(p.arabic).foregroundStyle(.secondary)
+                                if !Lang.isArabic { Text(p.arabic).foregroundStyle(.secondary) }
                             }
                         }
                         .pickerStyle(.segmented)
                     }
-                    Text("Athan plays the call to prayer. Notify shows a banner with a short sound. Sunrise has no Athan; Notify tells you Fajr time has ended.")
+                    Text(L("Athan plays the call to prayer. Notify shows a banner with a short sound. Sunrise has no Athan; Notify tells you Fajr time has ended."))
                         .font(.caption).foregroundStyle(.secondary)
-                    Picker("Remind me before", selection: $settings.reminderMinutes) {
-                        Text("Off").tag(0)
-                        ForEach([5, 10, 15, 20, 30], id: \.self) { Text("\($0) minutes").tag($0) }
+                    Picker(L("Remind me before"), selection: $settings.reminderMinutes) {
+                        Text(L("Off")).tag(0)
+                        ForEach([5, 10, 15, 20, 30], id: \.self) { Text(Lang.isArabic ? Lang.arabicMinutes($0) : "\($0) minutes").tag($0) }
                     }
                     notificationStatusRow
                 }
             }
 
-            Section("Athan Voice") {
-                Picker("Athan", selection: $settings.athanVoice) {
-                    ForEach(AthanVoice.allCases) { Text($0.title).tag($0) }
+            Section(L("Athan Voice")) {
+                Picker(L("Athan"), selection: $settings.athanVoice) {
+                    ForEach(Lang.ordered(AthanVoice.allCases)) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 athanFileRow(fajr: false)
                 athanFileRow(fajr: true)
                 HStack {
-                    Text("Volume")
+                    Text(L("Volume"))
                     Slider(value: $settings.athanVolume, in: 0.1...1)
                 }
                 if !ui.athanMessage.isEmpty {
                     Text(ui.athanMessage).font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Text("Recordings are kept in the Adhan folder.").font(.caption).foregroundStyle(.secondary)
+                    Text(L("Recordings are kept in the Adhan folder.")).font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Open folder") {
+                    Button(L("Open folder")) {
                         try? FileManager.default.createDirectory(at: AthanLibrary.folder, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(AthanLibrary.folder)
                     }
@@ -285,37 +302,48 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Clipboard") {
-                Stepper("Keep last \(settings.historyLimit) items", value: $settings.historyLimit, in: 10...300, step: 10)
-                Text("Pinned items are always kept. Copies from password managers are ignored.")
+            Section(L("Clipboard")) {
+                Stepper(L("Keep last {0} items", settings.historyLimit), value: $settings.historyLimit, in: 10...300, step: 10)
+                Text(L("Pinned items are always kept. Copies from password managers are ignored."))
                     .font(.caption).foregroundStyle(.secondary)
-                Button("Clear history (keeps pinned)", role: .destructive) {
+                Button(L("Clear history (keeps pinned)"), role: .destructive) {
                     ClipboardStore.shared.clearUnpinned()
                 }
             }
 
-            Section("General") {
-                Toggle("Open at login", isOn: $ui.launchAtLogin)
+            Section(L("General")) {
+                Toggle(L("Open at login"), isOn: $ui.launchAtLogin)
                     .onChange(of: ui.launchAtLogin) { on in
                         do {
                             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                             ui.loginError = ""
                         } catch {
-                            ui.loginError = "Could not change this: \(error.localizedDescription)"
+                            ui.loginError = L("Could not change this: {0}", error.localizedDescription)
                         }
                     }
                 if !ui.loginError.isEmpty {
                     Text(ui.loginError).font(.caption).foregroundStyle(.red)
                 }
-                Button("Quit NotchHub") { NSApp.terminate(nil) }
+                Button(L("Quit NotchHub")) { NSApp.terminate(nil) }
             }
         }
         .formStyle(.grouped)
         .frame(width: 500, height: 680)
+        .environment(\.locale, Lang.locale)
+        .environment(\.layoutDirection, Lang.layoutDirection)
+        .id(settings.language)
+        .onChange(of: settings.language) { _ in SettingsWindowController.updateTitle() }
         .onAppear {
             reminder.refreshPermission()
             location.refreshPermission()
         }
+    }
+
+    private var offsetText: String {
+        let n = settings.hijriOffset
+        let sign = n > 0 ? "+" : ""
+        if Lang.isArabic { return "\(sign)\(n) " + (abs(n) == 1 ? "يوم" : "يومان") }
+        return "\(sign)\(n) day\(abs(n) == 1 ? "" : "s")"
     }
 
     @ViewBuilder private var notificationStatusRow: some View {
@@ -324,11 +352,11 @@ struct SettingsView: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(reminder.notificationStatus == .notDetermined
-                         ? "NotchHub has not been allowed to send notifications yet."
-                         : "Notifications are turned off for NotchHub.")
-                    Text("The Athan still plays. Reminders open the notch and show there instead.")
+                         ? L("NotchHub has not been allowed to send notifications yet.")
+                         : L("Notifications are turned off for NotchHub."))
+                    Text(L("The Athan still plays. Reminders open the notch and show there instead."))
                         .font(.caption).foregroundStyle(.secondary)
-                    Button(reminder.notificationStatus == .notDetermined ? "Allow Notifications" : "Open Notification Settings") {
+                    Button(reminder.notificationStatus == .notDetermined ? L("Allow Notifications") : L("Open Notification Settings")) {
                         reminder.askForNotifications()
                     }
                     .controlSize(.small)
@@ -343,8 +371,8 @@ struct SettingsView: View {
         let _ = ui.refresh
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(fajr ? "\(voice.title) · Fajr (optional)" : "\(voice.title) · \(voice.arabic)")
-                Text(file?.lastPathComponent ?? (fajr ? "Not set — the regular Athan is used" : "No recording yet"))
+                Text(fajr ? L("{0} · Fajr (optional)", voice.title) : (Lang.isArabic ? voice.arabic : "\(voice.title) · \(voice.arabic)"))
+                Text(file?.lastPathComponent ?? (fajr ? L("Not set — the regular Athan is used") : L("No recording yet")))
                     .font(.caption).foregroundStyle(file == nil ? .orange : .secondary)
             }
             Spacer()
@@ -354,14 +382,14 @@ struct SettingsView: View {
                 } label: {
                     Image(systemName: player.isPlaying ? "stop.fill" : "play.fill")
                 }
-                .help(player.isPlaying ? "Stop" : "Preview")
-                Button("Remove") {
+                .help(player.isPlaying ? L("Stop") : L("Preview"))
+                Button(L("Remove")) {
                     player.stop()
                     AthanLibrary.remove(voice, fajr: fajr)
                     ui.refresh += 1
                 }
             }
-            Button(file == nil ? "Choose file…" : "Replace…") { chooseAthan(voice, fajr: fajr) }
+            Button(file == nil ? L("Choose file…") : L("Replace…")) { chooseAthan(voice, fajr: fajr) }
         }
         .controlSize(.small)
     }
@@ -370,14 +398,15 @@ struct SettingsView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
         panel.allowsMultipleSelection = false
-        panel.message = "Choose the \(voice.title) Athan recording\(fajr ? " for Fajr" : "")"
+        panel.message = fajr ? L("Choose the {0} Athan recording for Fajr", voice.title) : L("Choose the {0} Athan recording", voice.title)
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try AthanLibrary.install(url, voice: voice, fajr: fajr)
-            ui.athanMessage = "Added \(url.lastPathComponent) as the \(voice.title) Athan\(fajr ? " for Fajr" : "")."
+            ui.athanMessage = fajr ? L("Added {0} as the {1} Athan for Fajr.", url.lastPathComponent, voice.title)
+                : L("Added {0} as the {1} Athan.", url.lastPathComponent, voice.title)
         } catch {
-            ui.athanMessage = "Could not add this file: \(error.localizedDescription)"
+            ui.athanMessage = L("Could not add this file: {0}", error.localizedDescription)
         }
         ui.refresh += 1
     }
@@ -385,16 +414,16 @@ struct SettingsView: View {
     private func findCity() {
         let q = ui.citySearch.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
-        ui.searchMessage = "Searching…"
+        ui.searchMessage = L("Searching…")
         CLGeocoderHelper.find(q) { result in
             switch result {
             case .success(let r):
                 settings.manualLatitude = r.latitude
                 settings.manualLongitude = r.longitude
                 settings.manualCity = r.name
-                ui.searchMessage = String(format: "Found: %.4f, %.4f", r.latitude, r.longitude)
+                ui.searchMessage = L("Found: {0}", String(format: "%.4f, %.4f", r.latitude, r.longitude))
             case .failure:
-                ui.searchMessage = "City not found. Try \"City, Country\"."
+                ui.searchMessage = L("City not found. Try \"City, Country\".")
             }
         }
     }

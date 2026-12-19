@@ -7,9 +7,9 @@ enum AthanVoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .makkah: return "Makkah"
-        case .madinah: return "Madinah"
-        case .aqsa: return "Al-Aqsa"
+        case .makkah: return L("Makkah")
+        case .madinah: return L("Madinah")
+        case .aqsa: return L("Al-Aqsa")
         }
     }
     var arabic: String {
@@ -27,9 +27,9 @@ enum AlertMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .athan: return "Athan"
-        case .notify: return "Notify"
-        case .off: return "Off"
+        case .athan: return L("Athan")
+        case .notify: return L("Notify")
+        case .off: return L("Off")
         }
     }
     var symbol: String {
@@ -184,16 +184,21 @@ final class PrayerReminder: NSObject, ObservableObject, UNUserNotificationCenter
     func start() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let stop = UNNotificationAction(identifier: Self.stopAction, title: "Stop Athan", options: [])
-        center.setNotificationCategories([UNNotificationCategory(identifier: Self.athanCategory, actions: [stop],
-                                                                 intentIdentifiers: [], options: [])])
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in self?.refreshPermission() }
+        updateCategories()
 
         guard timer == nil else { return }
         let t = Timer(timeInterval: 10, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
         tick()
+    }
+
+    /// The "Stop Athan" button on notifications, in the app language.
+    func updateCategories() {
+        let stop = UNNotificationAction(identifier: Self.stopAction, title: L("Stop Athan"), options: [])
+        UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: Self.athanCategory, actions: [stop],
+                                                                 intentIdentifiers: [], options: [])])
     }
 
     func refreshPermission() {
@@ -238,8 +243,10 @@ final class PrayerReminder: NSObject, ObservableObject, UNUserNotificationCenter
                 let key = "\(dayKey)-\(prayer.rawValue)-before"
                 if now >= before && now < before + Self.window && !fired.contains(key) {
                     fired.insert(key)
-                    alert(title: "\(prayer.name) in \(s.reminderMinutes) minutes",
-                          body: "\(time.formatted(date: .omitted, time: .shortened)) · \(prayer.arabic)", athan: false)
+                    let mins = Lang.isArabic ? Lang.arabicMinutes(s.reminderMinutes) : "\(s.reminderMinutes)"
+                    let clock = time.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(Lang.locale))
+                    alert(title: L("{0} in {1} minutes", prayer.name, mins),
+                          body: Lang.isArabic ? clock : "\(clock) · \(prayer.arabic)", athan: false)
                 }
             }
 
@@ -247,17 +254,22 @@ final class PrayerReminder: NSObject, ObservableObject, UNUserNotificationCenter
             guard now >= time && now < time + Self.window && !fired.contains(key) else { continue }
             fired.insert(key)
             if prayer == .sunrise {
-                alert(title: "Sunrise · Fajr time has ended", body: "الشروق · انتهى وقت صلاة الفجر", athan: false)
+                alert(title: L("Sunrise · Fajr time has ended"),
+                      body: Lang.isArabic ? "Sunrise · Fajr time has ended" : "الشروق · انتهى وقت صلاة الفجر", athan: false)
             } else if mode == .athan {
                 let played = AthanPlayer.shared.play(s.athanVoice, for: prayer)
-                alert(title: "It's time for \(prayer.name)",
-                      body: "حان الآن موعد صلاة \(prayer.arabic)"
-                        + (played ? " · Athan \(s.athanVoice.title)" : " · Add an Athan recording in Settings"),
+                alert(title: L("It's time for {0}", prayer.name),
+                      body: played ? L("Athan {0}", s.athanVoice.title) : L("Add an Athan recording in Settings"),
                       athan: true)
             } else {
-                alert(title: "It's time for \(prayer.name)", body: "حان الآن موعد صلاة \(prayer.arabic)", athan: false)
+                alert(title: L("It's time for {0}", prayer.name), body: otherLanguageLine(prayer), athan: false)
             }
         }
+    }
+
+    /// The same message in the other language, as the second line
+    private func otherLanguageLine(_ prayer: Prayer) -> String {
+        Lang.isArabic ? "It's time for \(prayer.englishName)" : "حان الآن موعد صلاة \(prayer.arabic)"
     }
 
     func showInNotch(title: String, body: String, seconds: TimeInterval = 30) {
@@ -324,6 +336,18 @@ struct HijriDate {
     static let monthsShort = ["Muh.", "Saf.", "Rab. I", "Rab. II", "Jum. I", "Jum. II",
                               "Rajab", "Sha.", "Ram.", "Shaw.", "Dhul-Q.", "Dhul-H."]
     var monthShort: String { Self.monthsShort[(month - 1) % 12] }
+
+    /// Month names in the app language
+    static var monthsLocal: [String] { Lang.isArabic ? monthsArabic : monthsEnglish }
+    var monthLocal: String { Lang.isArabic ? monthArabic : monthEnglish }
+    var monthShortLocal: String { Lang.isArabic ? monthArabic : monthShort }
+    /// "10 Rajab 1448 AH", or "10 رجب 1448 هـ" in Arabic (Western digits)
+    var local: String { Lang.isArabic ? "\(day) \(monthArabic) \(year) هـ" : english }
+    /// Both dates on one line, the app language first: "10 Rajab 1448 AH  ·  ١٠ رجب ١٤٤٨ هـ"
+    var bothLanguages: String {
+        // The English date is kept left-to-right inside an Arabic line
+        Lang.isArabic ? "\(local)  ·  \u{2066}\(english)\u{2069}" : "\(english)  ·  \(arabic)"
+    }
     var english: String { "\(day) \(monthEnglish) \(year) AH" }
     var arabic: String { "\(Self.arabicDigits(day)) \(monthArabic) \(Self.arabicDigits(year)) هـ" }
 

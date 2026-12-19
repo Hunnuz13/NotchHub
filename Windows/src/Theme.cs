@@ -245,28 +245,35 @@ public static class U
     }
 
     /// The green "↶ Today" button
-    public static Border TodayButton(Action onClick, string tip = "Back to today") =>
-        Button(H(3, Sym("\u21B6", 10, Pal.White), T("Today", 9.5, Pal.White, FontWeights.Bold)), onClick, tip,
+    public static Border TodayButton(Action onClick, string? tip = null) =>
+        Button(H(3, Sym("\u21B6", 10, Pal.White), T(L("Today"), 9.5, Pal.White, FontWeights.Bold)), onClick, tip ?? L("Back to today"),
                Pal.Prayer, Pal.PrayerHover, 10, new Thickness(8, 2, 8, 3));
 
-    public static string Minutes(int m) => m >= 60 ? $"{m / 60}h {m % 60}m" : $"{m}m";
+    public static string Minutes(int m) => m >= 60 ? Lang.HM(m / 60, m % 60) : Lang.Min(m);
 
     public static string RelativeDays(int days) => days switch
     {
-        0 => "Today",
-        1 => "Tomorrow",
-        -1 => "Yesterday",
-        > 0 => $"In {days} days",
-        _ => $"{-days} days ago",
+        0 => L("Today"),
+        1 => L("Tomorrow"),
+        -1 => L("Yesterday"),
+        > 0 => L("In {0}", Lang.IsArabic ? Lang.ArabicDays(days) : $"{days} days"),
+        _ => Lang.IsArabic ? L("{0} days ago", Lang.ArabicDays(-days)) : $"{-days} days ago",
     };
 
     public static string Ago(DateTime d)
     {
         var s = (DateTime.Now - d).TotalSeconds;
-        if (s < 10) return "just now";
-        if (s < 60) return $"{(int)s} sec ago";
-        if (s < 3600) return $"{(int)(s / 60)} min ago";
-        if (s < 86400) return $"{(int)(s / 3600)} hr ago";
-        return $"{(int)(s / 86400)} days ago";
+        if (s < 10) return L("just now");
+        if (!Lang.IsArabic)
+        {
+            if (s < 60) return $"{(int)s} sec ago";
+            if (s < 3600) return $"{(int)(s / 60)} min ago";
+            if (s < 86400) return $"{(int)(s / 3600)} hr ago";
+            return $"{(int)(s / 86400)} days ago";
+        }
+        if (s < 60) return $"قبل {(int)s} ث";
+        if (s < 3600) return $"قبل {(int)(s / 60)} د";
+        if (s < 86400) return $"قبل {(int)(s / 3600)} س";
+        return $"قبل {Lang.ArabicDays((int)(s / 86400))}";
     }
 }

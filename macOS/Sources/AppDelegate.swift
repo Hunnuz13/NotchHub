@@ -8,6 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var stopAthanItem: NSMenuItem!
     private var stopAthanSeparator: NSMenuItem!
     private var athanWatch: AnyCancellable?
+    private var languageWatch: AnyCancellable?
+    private var settingsItem: NSMenuItem!
+    private var quitItem: NSMenuItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppSettings.shared.applyTheme()
@@ -48,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if CommandLine.arguments.contains("--test-reminder") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { PrayerReminder.shared.showInNotch(title: "Dhuhr in 10 minutes", body: "11:53 AM · الظهر") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { PrayerReminder.shared.showInNotch(title: L("{0} in {1} minutes", Prayer.dhuhr.name, Lang.isArabic ? Lang.arabicMinutes(10) : "10"), body: "11:53 AM · الظهر") }
         }
     }
 
@@ -58,18 +61,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "NotchHub")
         }
         let menu = NSMenu()
-        stopAthanItem = NSMenuItem(title: "Stop Athan", action: #selector(stopAthan), keyEquivalent: "")
+        stopAthanItem = NSMenuItem(title: L("Stop Athan"), action: #selector(stopAthan), keyEquivalent: "")
         stopAthanItem.target = self
         stopAthanItem.image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: nil)
         stopAthanSeparator = .separator()
         menu.addItem(stopAthanItem)
         menu.addItem(stopAthanSeparator)
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
-        settings.target = self
-        menu.addItem(settings)
+        settingsItem = NSMenuItem(title: "", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit NotchHub", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        quitItem = NSMenuItem(title: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quitItem)
         statusItem.menu = menu
+
+        // Menu and notification titles follow the app language
+        languageWatch = AppSettings.shared.$language.receive(on: RunLoop.main).sink { [weak self] _ in
+            guard let self else { return }
+            self.stopAthanItem.title = L("Stop Athan")
+            self.settingsItem.title = L("Settings…")
+            self.quitItem.title = L("Quit NotchHub")
+            menu.userInterfaceLayoutDirection = Lang.isArabic ? .rightToLeft : .leftToRight
+            PrayerReminder.shared.updateCategories()
+        }
 
         // While the Athan plays, show a speaker in the menu bar and a Stop item in the menu
         athanWatch = AthanPlayer.shared.$isPlaying.receive(on: RunLoop.main).sink { [weak self] playing in

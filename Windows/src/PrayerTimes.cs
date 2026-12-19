@@ -10,7 +10,9 @@ public enum Prayer { Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha }
 
 public static class PrayerInfo
 {
-    public static string Name(this Prayer p) => p.ToString();
+    /// The name in the app language
+    public static string Name(this Prayer p) => Lang.IsArabic ? p.Arabic() : p.ToString();
+    public static string EnglishName(this Prayer p) => p.ToString();
 
     public static string Arabic(this Prayer p) => p switch
     {
@@ -33,7 +35,9 @@ public static class PrayerInfo
         _ => "\U0001F319",
     };
 
-    public static string Title(this CalcMethod m) => m switch
+    public static string Title(this CalcMethod m) => L(EnglishTitle(m));
+
+    static string EnglishTitle(CalcMethod m) => m switch
     {
         CalcMethod.MWL => "Muslim World League",
         CalcMethod.ISNA => "ISNA (North America)",
@@ -201,8 +205,8 @@ public sealed class PrayerSchedule
     {
         int s = Math.Max(0, (int)(target - now).TotalSeconds);
         int h = s / 3600, m = s % 3600 / 60;
-        if (h > 0) return $"{h}h {m}m";
-        if (m > 0) return $"{m}m";
-        return $"{s}s";
+        if (h > 0) return Lang.HM(h, m);
+        if (m > 0) return Lang.Min(m);
+        return Lang.Sec(s);
     }
 }

@@ -48,6 +48,7 @@ struct NotchShape: Shape {
 
 struct NotchRootView: View {
     @ObservedObject var state: NotchState
+    @ObservedObject var settings = AppSettings.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,6 +56,9 @@ struct NotchRootView: View {
                 // Lay out at design size, then scale to the screen; the notch area itself is not scaled
                 PanelView(notchHeight: state.notchHeight / state.scale,
                           sideInset: NotchLayout.earRadius / state.scale + 14)
+                    .environment(\.locale, Lang.locale)
+                    .environment(\.layoutDirection, Lang.layoutDirection)
+                    .id(settings.language)
                     .frame(width: state.panelSize.width / state.scale, height: state.panelSize.height / state.scale)
                     .scaleEffect(state.scale, anchor: .topLeading)
                     .frame(width: state.panelSize.width, height: state.panelSize.height, alignment: .topLeading)
@@ -102,7 +106,7 @@ struct Card<Content: View, Trailing: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.6)
+                Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(Lang.tracking(0.6))
                 Spacer(minLength: 4)
                 trailing
             }
@@ -153,7 +157,7 @@ struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label.uppercased())
-                .font(.system(size: 8.5, weight: .semibold)).tracking(0.3)
+                .font(.system(size: 8.5, weight: .semibold)).tracking(Lang.tracking(0.3))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1).minimumScaleFactor(0.75)
             Text(value)
@@ -169,7 +173,7 @@ struct StatTile: View {
     }
 }
 
-func formatMinutes(_ m: Int) -> String { m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m" }
+func formatMinutes(_ m: Int) -> String { m >= 60 ? Lang.hm(m / 60, m % 60) : Lang.minutes(m) }
 
 func tempColor(_ t: Double?) -> Color {
     guard let t else { return .gray }
@@ -183,9 +187,9 @@ struct BatterySection: View {
     @ObservedObject var settings = AppSettings.shared
 
     var body: some View {
-        Card(title: "Battery", symbol: "battery.75percent") {
+        Card(title: L("Battery"), symbol: "battery.75percent") {
             if !mon.hasBattery {
-                Text("This Mac has no battery.").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(L("This Mac has no battery.")).font(.system(size: 11)).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 12) {
@@ -212,16 +216,16 @@ struct BatterySection: View {
 
                     Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                         GridRow {
-                            StatTile(label: mon.isCharging ? "Time to full" : "Time left", value: timeValue)
-                            StatTile(label: "Last charged", value: lastChargedValue)
+                            StatTile(label: mon.isCharging ? L("Time to full") : L("Time left"), value: timeValue)
+                            StatTile(label: L("Last charged"), value: lastChargedValue)
                         }
                         GridRow {
-                            StatTile(label: "Since full charge", value: capacityValue)
-                            StatTile(label: "Health", value: mon.healthPercent.map { "\($0)%" } ?? "—", tint: healthColor)
+                            StatTile(label: L("Since full charge"), value: capacityValue)
+                            StatTile(label: L("Health"), value: mon.healthPercent.map { "\($0)%" } ?? "—", tint: healthColor)
                         }
                         GridRow {
-                            StatTile(label: "Cycle count", value: mon.cycleCount.map { "\($0)" } ?? "—")
-                            StatTile(label: "Temperature", value: mon.batteryTemp.map { settings.tempUnit.format($0) } ?? "—",
+                            StatTile(label: L("Cycle count"), value: mon.cycleCount.map { "\($0)" } ?? "—")
+                            StatTile(label: L("Temperature"), value: mon.batteryTemp.map { settings.tempUnit.format($0) } ?? "—",
                                      tint: batteryTempColor)
                         }
                     }
@@ -238,46 +242,48 @@ struct BatterySection: View {
     }
 
     private var stateTitle: String {
-        if mon.isCharging { return "Charging" }
-        if mon.onPower { return mon.isCharged || mon.batteryPercent >= 99 ? "Fully charged" : "Plugged in · not charging" }
-        return "On battery"
+        if mon.isCharging { return L("Charging") }
+        if mon.onPower { return mon.isCharged || mon.batteryPercent >= 99 ? L("Fully charged") : L("Plugged in · not charging") }
+        return L("On battery")
     }
 
     private var timeLine: String {
         guard let m = mon.minutesRemaining else {
-            return mon.onPower && !mon.isCharging ? "Power adapter connected" : "Estimating time…"
+            return mon.onPower && !mon.isCharging ? L("Power adapter connected") : L("Estimating time…")
         }
-        return mon.isCharging ? "\(formatMinutes(m)) until full" : "\(formatMinutes(m)) remaining"
+        return mon.isCharging ? L("{0} until full", formatMinutes(m)) : L("{0} remaining", formatMinutes(m))
     }
 
     private var timeValue: String {
         if let m = mon.minutesRemaining { return formatMinutes(m) }
-        if mon.onPower && !mon.isCharging { return "On power" }
-        return "Estimating…"
+        if mon.onPower && !mon.isCharging { return L("On power") }
+        return L("Estimating…")
     }
 
     /// How much of the battery has been used since it was last unplugged.
     private var usedSinceCharge: String? {
         guard !mon.onPower, let c = mon.lastCharge, c.exact, c.percent > mon.batteryPercent else { return nil }
-        return "Used \(c.percent - mon.batteryPercent)% since unplugged"
+        return L("Used {0}% since unplugged", c.percent - mon.batteryPercent)
     }
 
     private var lastChargedValue: String {
-        if mon.isCharging { return "Charging now" }
-        if mon.onPower { return "Plugged in" }
+        if mon.isCharging { return L("Charging now") }
+        if mon.onPower { return L("Plugged in") }
         guard let c = mon.lastCharge else { return "—" }
         let ago = Date().timeIntervalSince(c.date)
         let when: String
-        if ago < 60 { when = "just now" }
-        else if ago < 3600 { when = "\(Int(ago / 60))m ago" }
-        else if ago < 86400 { when = "\(Int(ago / 3600))h \(Int(ago.truncatingRemainder(dividingBy: 3600) / 60))m ago" }
-        else { when = "\(Int(ago / 86400))d ago" }
-        return c.exact ? "\(when) · \(c.percent)%" : "Over \(when)"
+        if ago < 60 { return c.exact ? "\(L("just now")) · \(c.percent)%" : L("just now") }
+        let span: String
+        if ago < 3600 { span = Lang.minutes(Int(ago / 60)) }
+        else if ago < 86400 { span = Lang.hm(Int(ago / 3600), Int(ago.truncatingRemainder(dividingBy: 3600) / 60)) }
+        else { let d = Int(ago / 86400); span = Lang.isArabic ? Lang.arabicDays(d) : "\(d)d" }
+        return c.exact ? "\(L("{0} ago", span)) · \(c.percent)%" : L("Over {0} ago", span)
     }
 
     private var capacityValue: String {
         guard let cur = mon.currentMah, let full = mon.fullChargeMah else { return "—" }
-        return "\(cur.formatted()) / \(full.formatted()) mAh"
+        let n = IntegerFormatStyle<Int>.number.locale(Lang.locale)
+        return "\(cur.formatted(n)) / \(full.formatted(n)) mAh"
     }
 
     private var healthColor: Color? {
@@ -325,16 +331,16 @@ struct ChipSection: View {
     @ObservedObject var settings = AppSettings.shared
 
     var body: some View {
-        Card(title: "CPU & RAM", symbol: "cpu") {
+        Card(title: L("CPU & RAM"), symbol: "cpu") {
             VStack(alignment: .leading, spacing: 10) {
-                row(title: "CPU", temp: mon.cpuTemp, detail: thermalText, usage: mon.cpuUsage, barColor: .accentColor,
-                    tempHelp: "CPU temperature")
+                row(title: L("CPU"), temp: mon.cpuTemp, detail: thermalText, usage: mon.cpuUsage, barColor: .accentColor,
+                    tempHelp: L("CPU temperature"))
 
                 Divider().opacity(0.6)
 
-                row(title: "RAM", temp: mon.memTemp, detail: memoryText, usage: memPercent, barColor: memColor,
-                    tempHelp: mon.memTempDedicated ? "RAM temperature"
-                        : "This Mac's RAM is built into the chip, so this is the chip sensor next to it.")
+                row(title: L("RAM"), temp: mon.memTemp, detail: memoryText, usage: memPercent, barColor: memColor,
+                    tempHelp: mon.memTempDedicated ? L("RAM temperature")
+                        : L("This Mac's RAM is built into the chip, so this is the chip sensor next to it."))
             }
         }
     }
@@ -346,7 +352,7 @@ struct ChipSection: View {
                     Text(temp.map { settings.tempUnit.format($0) } ?? "—")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                    Text("TEMP").font(.system(size: 7, weight: .semibold)).foregroundStyle(.tertiary)
+                    Text(L("TEMP")).font(.system(size: 7, weight: .semibold)).foregroundStyle(.tertiary)
                 }
             }
             .help(tempHelp)
@@ -371,15 +377,15 @@ struct ChipSection: View {
 
     private var memoryText: String {
         let gb = 1_073_741_824.0
-        return String(format: "%.1f of %.0f GB used", Double(mon.memUsed) / gb, Double(mon.memTotal) / gb)
+        return L("{0} of {1} GB used", String(format: "%.1f", Double(mon.memUsed) / gb), String(format: "%.0f", Double(mon.memTotal) / gb))
     }
 
     private var thermalText: String {
         switch mon.thermalState {
-        case .nominal: return "Normal"
-        case .fair: return "Warm"
-        case .serious: return "Hot · slowing down"
-        case .critical: return "Very hot"
+        case .nominal: return L("Normal")
+        case .fair: return L("Warm")
+        case .serious: return L("Hot · slowing down")
+        case .critical: return L("Very hot")
         @unknown default: return ""
         }
     }
@@ -392,7 +398,7 @@ struct ChipSection: View {
 enum CalendarSystem: String, CaseIterable, Identifiable {
     case gregorian, hijri
     var id: String { rawValue }
-    var title: String { self == .gregorian ? "Milady" : "Hijri" }
+    var title: String { self == .gregorian ? L("Milady") : L("Hijri") }
 }
 
 /// One month of the chosen calendar, as the Gregorian dates it covers.
@@ -445,15 +451,15 @@ struct MonthModel {
         let first = days.first!, last = days.last!
         switch system {
         case .gregorian:
-            title = first.formatted(.dateTime.month(.wide).year())
+            title = first.formatted(.dateTime.month(.wide).year().locale(Lang.locale))
             let a = HijriDate(first, offset: hijriOffset), b = HijriDate(last, offset: hijriOffset)
-            if a.month == b.month { subtitle = "\(a.monthEnglish) \(a.year)" }
-            else if a.year == b.year { subtitle = "\(a.monthShort) – \(b.monthShort) \(b.year)" }
-            else { subtitle = "\(a.monthShort) \(a.year) – \(b.monthShort) \(b.year)" }
+            if a.month == b.month { subtitle = "\(a.monthLocal) \(a.year)" }
+            else if a.year == b.year { subtitle = "\(a.monthShortLocal) – \(b.monthShortLocal) \(b.year)" }
+            else { subtitle = "\(a.monthShortLocal) \(a.year) – \(b.monthShortLocal) \(b.year)" }
         case .hijri:
-            title = "\(HijriDate.monthsEnglish[m - 1]) \(y)"
+            title = "\(HijriDate.monthsLocal[m - 1]) \(y)"
             let ga = g.dateComponents([.year, .month], from: first), gb = g.dateComponents([.year, .month], from: last)
-            let short = g.shortMonthSymbols
+            let short = Lang.isArabic ? Lang.calendar.monthSymbols : Lang.calendar.shortMonthSymbols
             if ga.month == gb.month { subtitle = "\(short[ga.month! - 1]) \(ga.year!)" }
             else if ga.year == gb.year { subtitle = "\(short[ga.month! - 1]) – \(short[gb.month! - 1]) \(gb.year!)" }
             else { subtitle = "\(short[ga.month! - 1]) \(ga.year!) – \(short[gb.month! - 1]) \(gb.year!)" }
@@ -463,11 +469,11 @@ struct MonthModel {
 
 func relativeDays(_ days: Int) -> String {
     switch days {
-    case 0: return "Today"
-    case 1: return "Tomorrow"
-    case -1: return "Yesterday"
-    case let d where d > 0: return "In \(d) days"
-    default: return "\(-days) days ago"
+    case 0: return L("Today")
+    case 1: return L("Tomorrow")
+    case -1: return L("Yesterday")
+    case let d where d > 0: return L("In {0}", Lang.isArabic ? Lang.arabicDays(d) : "\(d) days")
+    default: return Lang.isArabic ? L("{0} days ago", Lang.arabicDays(-days)) : "\(-days) days ago"
     }
 }
 
@@ -480,7 +486,7 @@ struct TodayButton: View {
         Button(action: action) {
             HStack(spacing: 3) {
                 Image(systemName: "arrow.uturn.backward").font(.system(size: 8.5, weight: .bold))
-                Text("Today").font(.system(size: 9.5, weight: .bold))
+                Text(L("Today")).font(.system(size: 9.5, weight: .bold))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 8)
@@ -490,7 +496,7 @@ struct TodayButton: View {
         }
         .buttonStyle(PressableStyle())
         .onHover { hover.on = $0 }
-        .help("Back to today")
+        .help(L("Back to today"))
     }
 }
 
@@ -520,7 +526,7 @@ struct TimeDateSection: View {
     }()
 
     var body: some View {
-        Card(title: "Time & Date", symbol: "calendar", trailing: {
+        Card(title: L("Time & Date"), symbol: "calendar", trailing: {
             Text(TimeZone.current.abbreviation() ?? "").font(.system(size: 9.5, weight: .medium))
         }) {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -563,7 +569,7 @@ struct TimeDateSection: View {
         }
         .padding(2)
         .background(Capsule().fill(Palette.row))
-        .help("Show the month as Milady (Gregorian) or Hijri")
+        .help(L("Show the month as Milady (Gregorian) or Hijri"))
     }
 
     private func switchTo(_ sys: CalendarSystem) {
@@ -585,16 +591,23 @@ struct TimeDateSection: View {
                     .font(.system(size: 11, weight: .semibold))
                 Spacer(minLength: 2)
                 if diff == 0 {
-                    Text("Today").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Palette.prayer)
+                    Text(L("Today")).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Palette.prayer)
                 } else {
                     TodayButton { ui.backToToday() }
-                        .help("\(relativeDays(diff)) — back to today")
+                        .help(L("{0} — back to today", relativeDays(diff)))
                 }
             }
             HStack(spacing: 6) {
-                Text(verbatim: h.english).fontWeight(.semibold)
-                Spacer(minLength: 2)
-                Text(verbatim: "\(Self.weekdayArabic.string(from: day)) \(h.arabic)")
+                // The app language first, the other language on the far side
+                if Lang.isArabic {
+                    Text(verbatim: h.local).fontWeight(.semibold)
+                    Spacer(minLength: 2)
+                    Text(verbatim: h.english)
+                } else {
+                    Text(verbatim: h.english).fontWeight(.semibold)
+                    Spacer(minLength: 2)
+                    Text(verbatim: "\(Self.weekdayArabic.string(from: day)) \(h.arabic)")
+                }
             }
             .font(.system(size: 11))
             .foregroundStyle(Palette.prayer)
@@ -645,7 +658,7 @@ struct MonthCalendar: View {
     let hijriOffset: Int
     @ObservedObject var ui: CalendarUIState
 
-    private var cal: Calendar { Calendar.current }
+    private var cal: Calendar { Lang.calendar }
 
     var body: some View {
         let todayIndex = MonthModel.index(of: today, system, hijriOffset: hijriOffset)
@@ -656,7 +669,7 @@ struct MonthCalendar: View {
 
         VStack(spacing: 2) {
             HStack(spacing: 6) {
-                MonthArrow(symbol: "chevron.left", help: "Previous month") { ui.monthIndex = model.index - 1 }
+                MonthArrow(symbol: "chevron.backward", help: L("Previous month")) { ui.monthIndex = model.index - 1 }
                 Spacer(minLength: 0)
                 VStack(spacing: 0) {
                     monthMenu(model, todayIndex: todayIndex)
@@ -666,7 +679,7 @@ struct MonthCalendar: View {
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
                 Spacer(minLength: 0)
-                MonthArrow(symbol: "chevron.right", help: "Next month") { ui.monthIndex = model.index + 1 }
+                MonthArrow(symbol: "chevron.forward", help: L("Next month")) { ui.monthIndex = model.index + 1 }
             }
             .padding(.bottom, 1)
 
@@ -697,7 +710,7 @@ struct MonthCalendar: View {
 
     /// Click the month name to jump to any month of that year.
     private func monthMenu(_ model: MonthModel, todayIndex: Int) -> some View {
-        let names = system == .gregorian ? cal.monthSymbols : HijriDate.monthsEnglish
+        let names = system == .gregorian ? cal.monthSymbols : HijriDate.monthsLocal
         return Menu {
             ForEach(0..<12, id: \.self) { m in
                 Button {
@@ -707,10 +720,10 @@ struct MonthCalendar: View {
                 }
             }
             Divider()
-            Button("Previous year (\(String(model.year - 1)))") { ui.monthIndex = model.index - 12 }
-            Button("Next year (\(String(model.year + 1)))") { ui.monthIndex = model.index + 12 }
+            Button(L("Previous year ({0})", String(model.year - 1))) { ui.monthIndex = model.index - 12 }
+            Button(L("Next year ({0})", String(model.year + 1))) { ui.monthIndex = model.index + 12 }
             Divider()
-            Button("This month") { ui.monthIndex = nil }
+            Button(L("This month")) { ui.monthIndex = nil }
         } label: {
             // One Text, so the menu keeps the arrow after the name
             (Text(verbatim: model.title + " ").font(.system(size: 11.5, weight: .semibold)).foregroundColor(.primary)
@@ -720,7 +733,7 @@ struct MonthCalendar: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Choose a month")
+        .help(L("Choose a month"))
     }
 
     private func dayCell(_ day: Date) -> some View {
@@ -737,7 +750,7 @@ struct MonthCalendar: View {
         case .gregorian:
             main = "\(gDay)"
             smallIsMonth = h.day == 1
-            small = smallIsMonth ? h.monthShort : "\(h.day)"
+            small = smallIsMonth ? h.monthShortLocal : "\(h.day)"
         case .hijri:
             main = "\(h.day)"
             smallIsMonth = gDay == 1
@@ -763,7 +776,8 @@ struct MonthCalendar: View {
         .onTapGesture {
             ui.selected = isSelected || isToday ? nil : cal.startOfDay(for: day)
         }
-        .help("\(day.formatted(date: .complete, time: .omitted))\n\(h.english)  ·  \(h.arabic)")
+        .help("\(day.formatted(Date.FormatStyle(date: .complete, time: .omitted).locale(Lang.locale)))\n"
+              + h.bothLanguages)
     }
 }
 
@@ -775,7 +789,7 @@ struct PrayerSection: View {
     @ObservedObject var calendar = CalendarUIState.shared
 
     var body: some View {
-        Card(title: "Prayer Times", symbol: "moon.stars.fill", trailing: {
+        Card(title: L("Prayer Times"), symbol: "moon.stars.fill", trailing: {
             if let loc = resolvedLocation(settings, location) {
                 HStack(spacing: 3) {
                     Image(systemName: "location.fill").font(.system(size: 7.5))
@@ -813,14 +827,14 @@ struct PrayerSection: View {
                                       mode: settings.alertMode(p), alertsOn: settings.remindersEnabled)
                         }
                     } else {
-                        Text(location.status.isEmpty ? "Waiting for your location…" : location.status)
+                        Text(location.status.isEmpty ? L("Waiting for your location…") : L(location.status))
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
                             if location.denied {
-                                Button("Open Location Settings") { PrivacySettings.openLocation() }
+                                Button(L("Open Location Settings")) { PrivacySettings.openLocation() }
                             }
-                            Button("Choose a city…") { SettingsWindowController.show() }
+                            Button(L("Choose a city…")) { SettingsWindowController.show() }
                         }
                         .controlSize(.small)
                     }
@@ -838,7 +852,7 @@ struct PrayerSection: View {
             Image(systemName: "calendar").font(.system(size: 10))
             VStack(alignment: .leading, spacing: 0) {
                 (Text(day, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
-                 + Text(verbatim: " · \(h.day) \(h.monthEnglish)"))
+                 + Text(verbatim: " · \(h.day) \(h.monthLocal)"))
                     .font(.system(size: 10.5, weight: .semibold))
                 Text(relativeDays(diff)).font(.system(size: 9)).foregroundStyle(.secondary)
             }
@@ -874,15 +888,15 @@ struct PrayerSection: View {
         HStack(spacing: 5) {
             if athan.isPlaying {
                 AnimatedSpeaker()
-                Text("Athan \(settings.athanVoice.title)" + (athan.prayer.map { " · \($0.name)" } ?? ""))
+                Text(L("Athan {0}", settings.athanVoice.title) + (athan.prayer.map { " · \($0.name)" } ?? ""))
                     .fontWeight(.semibold)
                 Spacer(minLength: 4)
                 Button { athan.stop() } label: {
-                    Label("Stop", systemImage: "stop.fill").font(.system(size: 10, weight: .semibold))
+                    Label(L("Stop"), systemImage: "stop.fill").font(.system(size: 10, weight: .semibold))
                 }
                 .buttonStyle(.borderless)
             } else {
-                Text("\(schedule.next.name) in \(PrayerSchedule.countdown(from: now, to: schedule.nextTime))")
+                Text(L("{0} in {1}", schedule.next.name, PrayerSchedule.countdown(from: now, to: schedule.nextTime)))
                     .fontWeight(.semibold)
                     .monospacedDigit()
                 Spacer(minLength: 4)
@@ -894,14 +908,14 @@ struct PrayerSection: View {
                     }
                     .font(.system(size: 9.5))
                     .foregroundStyle(.secondary)
-                    .help("What happens at \(schedule.next.name) — change it with the icons below or in Settings")
+                    .help(L("What happens at {0} — change it with the icons below or in Settings", schedule.next.name))
                 } else {
                     Button { settings.remindersEnabled = true } label: {
-                        Label("Alerts off", systemImage: "bell.slash").font(.system(size: 9.5, weight: .medium))
+                        Label(L("Alerts off"), systemImage: "bell.slash").font(.system(size: 9.5, weight: .medium))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .help("Every Athan and reminder is off — click to turn them back on")
+                    .help(L("Every Athan and reminder is off — click to turn them back on"))
                 }
             }
         }
@@ -925,7 +939,9 @@ struct PrayerRow: View {
                 .frame(width: 16)
                 .foregroundStyle(isNext ? Palette.prayer : .secondary)
             Text(prayer.name).font(.system(size: 12, weight: isNext ? .semibold : .regular))
-            Text(prayer.arabic).font(.system(size: 11)).foregroundStyle(.secondary)
+            if !Lang.isArabic {
+                Text(prayer.arabic).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
             Spacer(minLength: 4)
             if alertsOn {
                 Button { AppSettings.shared.cycleAlertMode(for: prayer) } label: {
@@ -936,7 +952,7 @@ struct PrayerRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("\(prayer.name): \(mode.title) — click to change")
+                .help(L("{0}: {1} — click to change", prayer.name, mode.title))
             }
             Group {
                 if let time { Text(time, format: .dateTime.hour().minute()) } else { Text("—") }
@@ -970,20 +986,20 @@ struct ClipboardSection: View {
     @StateObject private var ui = ClipboardUIState()
 
     var body: some View {
-        Card(title: "Clipboard", symbol: "doc.on.clipboard", trailing: {
+        Card(title: L("Clipboard"), symbol: "doc.on.clipboard", trailing: {
             if !store.items.isEmpty {
                 Text("\(store.items.count)").font(.system(size: 10, weight: .medium)).monospacedDigit()
                 Button { store.clearUnpinned() } label: {
                     Image(systemName: "trash").font(.system(size: 10))
                 }
                 .buttonStyle(.plain)
-                .help("Clear history (keeps pinned)")
+                .help(L("Clear history (keeps pinned)"))
             }
         }) {
             if store.items.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "doc.on.doc").font(.system(size: 22)).foregroundStyle(.tertiary)
-                    Text("Copy any text or image and it will be saved here.\nYou can also drop files on this box.")
+                    Text(L("Copy any text or image and it will be saved here.\nYou can also drop files on this box."))
                         .font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1031,16 +1047,16 @@ struct ClipRow: View {
             }
             Spacer(minLength: 2)
             if copied {
-                Label("Copied", systemImage: "checkmark")
+                Label(L("Copied"), systemImage: "checkmark")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Palette.green)
                     .transition(.opacity)
             } else {
                 HStack(spacing: 2) {
-                    iconButton(item.pinned ? "pin.fill" : "pin", help: item.pinned ? "Unpin" : "Pin (never removed)",
+                    iconButton(item.pinned ? "pin.fill" : "pin", help: item.pinned ? L("Unpin") : L("Pin (never removed)"),
                                tint: item.pinned ? .accentColor : .secondary) { store.togglePin(item) }
                         .opacity(item.pinned || hover ? 1 : 0.35)
-                    iconButton("xmark", help: "Delete", tint: .secondary) { store.delete(item) }
+                    iconButton("xmark", help: L("Delete"), tint: .secondary) { store.delete(item) }
                         .opacity(hover ? 1 : 0.35)
                 }
             }
@@ -1051,13 +1067,13 @@ struct ClipRow: View {
         .onTapGesture(perform: onCopy)
         .onHover { hoverState.on = $0 }
         .onDrag { store.dragProvider(item) }
-        .help("Click to copy")
+        .help(L("Click to copy"))
         .contextMenu {
-            Button("Copy", action: onCopy)
-            Button(item.pinned ? "Unpin" : "Pin") { store.togglePin(item) }
-            Button("Save to Downloads") { store.saveToDownloads(item) }
+            Button(L("Copy"), action: onCopy)
+            Button(item.pinned ? L("Unpin") : L("Pin")) { store.togglePin(item) }
+            Button(L("Save to Downloads")) { store.saveToDownloads(item) }
             Divider()
-            Button("Delete", role: .destructive) { store.delete(item) }
+            Button(L("Delete"), role: .destructive) { store.delete(item) }
         }
         .animation(.easeOut(duration: 0.15), value: copied)
     }
@@ -1083,15 +1099,16 @@ struct ClipRow: View {
         case .text:
             return (item.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: "\n", with: " ")
-        case .image: return "Image" + (store.imageSize(item).map { " · \($0)" } ?? "")
+        case .image: return L("Image") + (store.imageSize(item).map { " · \($0)" } ?? "")
         }
     }
 
     private var subtitle: String {
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .short
-        let when = Date().timeIntervalSince(item.date) < 10 ? "just now" : f.localizedString(for: item.date, relativeTo: Date())
-        return item.pinned ? "Pinned · \(when)" : when
+        f.locale = Lang.locale
+        let when = Date().timeIntervalSince(item.date) < 10 ? L("just now") : f.localizedString(for: item.date, relativeTo: Date())
+        return item.pinned ? L("Pinned · {0}", when) : when
     }
 
     private func iconButton(_ symbol: String, help: String, tint: Color, action: @escaping () -> Void) -> some View {

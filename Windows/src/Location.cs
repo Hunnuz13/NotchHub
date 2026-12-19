@@ -82,10 +82,10 @@ public sealed class LocationService
         if (s.UseManualLocation)
         {
             if (s.ManualLatitude == 0 && s.ManualLongitude == 0) return null;
-            return new ResolvedLocation(s.ManualLatitude, s.ManualLongitude, s.ManualCity.Length > 0 ? s.ManualCity : "Custom location");
+            return new ResolvedLocation(s.ManualLatitude, s.ManualLongitude, s.ManualCity.Length > 0 ? s.ManualCity : L("Custom location"));
         }
         var l = Shared;
-        return l.Latitude is double lat && l.Longitude is double lon ? new ResolvedLocation(lat, lon, "Current location") : null;
+        return l.Latitude is double lat && l.Longitude is double lon ? new ResolvedLocation(lat, lon, L("Current location")) : null;
     }
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
@@ -95,7 +95,7 @@ public sealed class LocationService
     {
         var parts = query.Split(',', 2, StringSplitOptions.TrimEntries);
         string name = parts[0], country = parts.Length > 1 ? parts[1] : "";
-        var url = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(name)}&count=10&language=en&format=json";
+        var url = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(name)}&count=10&language={(Lang.IsArabic ? "ar" : "en")}&format=json";
         try
         {
             using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
@@ -109,7 +109,7 @@ public sealed class LocationService
             string city = pick.GetProperty("name").GetString() ?? name;
             string ctry = pick.TryGetProperty("country", out var cn) ? cn.GetString() ?? "" : "";
             return new ResolvedLocation(pick.GetProperty("latitude").GetDouble(), pick.GetProperty("longitude").GetDouble(),
-                                        ctry.Length > 0 ? $"{city}, {ctry}" : city);
+                                        ctry.Length > 0 ? $"{city}{(Lang.IsArabic ? "، " : ", ")}{ctry}" : city);
         }
         catch { return null; }
     }

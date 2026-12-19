@@ -29,7 +29,9 @@ public static class AlertModes
         _ => "\U0001F515",
     };
 
-    public static string Title(this AthanVoice v) => v == AthanVoice.Aqsa ? "Al-Aqsa" : v.ToString();
+    public static string Title(this AthanVoice v) => L(v == AthanVoice.Aqsa ? "Al-Aqsa" : v.ToString());
+
+    public static string Title(this AlertMode m) => L(m.ToString());
 
     public static string Arabic(this AthanVoice v) => v switch
     {
@@ -207,22 +209,25 @@ public sealed class PrayerReminder
                 var before = time.AddMinutes(-s.ReminderMinutes);
                 var key = $"{dayKey}-{prayer}-before";
                 if (now >= before && now < before + Window && fired.Add(key))
-                    Alert($"{prayer.Name()} in {s.ReminderMinutes} minutes", $"{time:t} · {prayer.Arabic()}", false);
+                    Alert(L("{0} in {1} minutes", prayer.Name(), Lang.IsArabic ? Lang.ArabicMinutes(s.ReminderMinutes) : s.ReminderMinutes),
+                          Lang.IsArabic ? $"{time:t}" : $"{time:t} · {prayer.Arabic()}", false);
             }
 
             var dueKey = $"{dayKey}-{prayer}-due";
             if (!(now >= time && now < time + Window) || !fired.Add(dueKey)) continue;
             if (prayer == Prayer.Sunrise)
-                Alert("Sunrise · Fajr time has ended", "الشروق · انتهى وقت صلاة الفجر", false);
+                Alert(L("Sunrise · Fajr time has ended"),
+                      Lang.IsArabic ? "Sunrise · Fajr time has ended" : "الشروق · انتهى وقت صلاة الفجر", false);
             else if (mode == AlertMode.Athan)
             {
                 bool played = AthanPlayer.Shared.Play(s.AthanVoice, prayer);
-                Alert($"It's time for {prayer.Name()}",
-                      $"حان الآن موعد صلاة {prayer.Arabic()}" + (played ? $" · Athan {s.AthanVoice.Title()}" : " · Add an Athan recording in Settings"),
+                Alert(L("It's time for {0}", prayer.Name()),
+                      played ? L("Athan {0}", s.AthanVoice.Title()) : L("Add an Athan recording in Settings"),
                       true);
             }
             else
-                Alert($"It's time for {prayer.Name()}", $"حان الآن موعد صلاة {prayer.Arabic()}", false);
+                Alert(L("It's time for {0}", prayer.Name()),
+                      Lang.IsArabic ? $"It's time for {prayer.EnglishName()}" : $"حان الآن موعد صلاة {prayer.Arabic()}", false);
         }
     }
 
@@ -236,7 +241,7 @@ public sealed class PrayerReminder
                 var b = new ToastContentBuilder().AddText(title).AddText(body);
                 if (athan)
                 {
-                    b.AddButton(new ToastButton().SetContent("Stop Athan").AddArgument("action", "stop"));
+                    b.AddButton(new ToastButton().SetContent(L("Stop Athan")).AddArgument("action", "stop"));
                     b.AddAudio(new ToastAudio { Silent = true });
                 }
                 b.Show();
