@@ -1,0 +1,63 @@
+# Builds NotchHub for macOS and Windows on every push.
+# Pushing a version tag (for example v1.0.1) also publishes a GitHub Release with the downloads.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app (Apple Silicon + Intel, macOS 13 or newer)
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
+          ./macOS/build.sh --zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NotchHub-macOS
+          path: dist/NotchHub-macOS.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build NotchHub.exe for x64 and ARM64 (Windows 10 and 11)
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.0.0" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($rid in "win-x64", "win-arm64") {
+            dotnet publish Windows/NotchHub.csproj -c Release -r $rid -o "out/$rid" -p:Version=$version
+            $arch = $rid.Replace("win-", "")
+            Compress-Archive -Path "out/$rid/NotchHub.exe" -DestinationPath "dist/NotchHub-Windows-$arch.zip" -Force
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NotchHub-Windows
+          path: dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true

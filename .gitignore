@@ -1,0 +1,19 @@
+.DS_Store
+
+# Build output
+macOS/build/
+Windows/bin/
+Windows/obj/
+dist/
+out/
+.vs/
+*.user
+
+# Athan recordings are added by each user, not shipped with the code
+macOS/Adhan/
+Windows/Adhan/
+*.mp3
+*.m4a
+*.aac
+*.wav
+*.wma

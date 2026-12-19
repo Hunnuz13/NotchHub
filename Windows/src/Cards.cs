@@ -1,0 +1,677 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace NotchHub;
+
+// MARK: - CPU & RAM
+
+public sealed class ChipCard
+{
+    public ContentControl Root { get; } = new();
+
+    public void Rebuild()
+    {
+        var m = SystemMonitor.Shared;
+        double memPct = m.MemTotal > 0 ? 100.0 * m.MemUsed / m.MemTotal : 0;
+        const double gb = 1024.0 * 1024 * 1024;
+        var cpu = Row("CPU", m.CpuUsage, Pal.Blue, m.CpuName, m.CpuTemp,
+                      "Windows shares the CPU temperature only on some PCs, and only with apps run as administrator.");
+        var ram = Row("RAM", memPct, memPct >= 90 ? Pal.Red : memPct >= 75 ? Pal.Orange : Pal.Prayer,
+                      $"{m.MemUsed / gb:0.0} of {Math.Round(m.MemTotal / gb)} GB used", null,
+                      "Windows does not share the memory temperature with apps.");
+        var divider = new Border { Height = 1, Background = Pal.Track, Margin = new Thickness(0, 12, 0, 12) };
+        Root.Content = U.Card("CPU & RAM", "\u2699", U.V(0, cpu, divider, ram));
+    }
+
+    static UIElement Row(string title, double usage, Brush color, string detail, double? temp, string noTempTip)
+    {
+        var s = AppSettings.S;
+        var center = U.V(-3, U.T($"{Math.Round(usage)}%", 14, Pal.Text, FontWeights.Bold, digits: true),
+                         U.Upper("used", 7));
+        ((FrameworkElement)center.Children[1]).HorizontalAlignment = HorizontalAlignment.Center;
+        var ring = U.Ring(usage / 100, color, center);
+        var tempText = U.T(temp is double t ? $"Temp {s.FormatTemp(t)}" : "Temp —", 10.5, Pal.TempBrush(temp), FontWeights.Medium, digits: true);
+        if (temp == null) tempText.ToolTip = noTempTip;
+        var texts = U.V(3, U.T(title, 12.5, Pal.Text, FontWeights.SemiBold), U.T(detail, 10.5, Pal.Text2), tempText);
+        texts.VerticalAlignment = VerticalAlignment.Center;
+        texts.Margin = new Thickness(12, 0, 0, 0);
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.Children.Add(ring);
+        Grid.SetColumn(texts, 1);
+        g.Children.Add(texts);
+        return g;
+    }
+}
+
+// MARK: - Battery
+
+public sealed class BatteryCard
+{
+    public ContentControl Root { get; } = new();
+
+    public void Rebuild()
+    {
+        var m = SystemMonitor.Shared;
+        var s = AppSettings.S;
+        if (!m.HasBattery)
+        {
+            var none = U.V(4, U.T("This PC has no battery.", 11.5, Pal.Text2),
+                           U.T("Battery details appear on laptops and tablets.", 10, Pal.Text3));
+            Root.Content = U.Card("Battery", "\u26A1", none);
+            return;
+        }
+
+        Brush color = m.IsCharging || m.OnPower ? Pal.Green : m.BatteryPercent <= 20 ? Pal.Red : m.BatteryPercent <= 40 ? Pal.Orange : Pal.Green;
+        var pct = U.T($"{m.BatteryPercent}%", 14, Pal.Text, FontWeights.Bold, digits: true);
+        UIElement center = m.IsCharging || m.OnPower ? U.V(-2, Centered(U.Sym("\u26A1", 9, Pal.Green)), pct) : pct;
+        var ring = U.Ring(m.BatteryPercent / 100.0, color, center);
+
+        string title = m.IsCharging ? "Charging"
+            : m.OnPower ? (m.BatteryPercent >= 99 ? "Fully charged" : "Plugged in · not charging")
+            : "On battery";
+        string timeLine = m.MinutesRemaining is int mins
+            ? (m.IsCharging ? $"{U.Minutes(mins)} until full" : $"{U.Minutes(mins)} remaining")
+            : (m.OnPower && !m.IsCharging ? "Power adapter connected" : "Estimating time…");
+        var texts = U.V(3, U.T(title, 12.5, Pal.Text, FontWeights.SemiBold), U.T(timeLine, 11, Pal.Text2, digits: true));
+        if (!m.OnPower && m.LastCharge is { } lc && lc.Percent > m.BatteryPercent)
+            texts.Children.Add(U.T($"Used {lc.Percent - m.BatteryPercent}% since unplugged", 10, Pal.Text3).M(0, 3, 0, 0));
+        texts.VerticalAlignment = VerticalAlignment.Center;
+        texts.Margin = new Thickness(12, 0, 0, 0);
+        var top = new Grid();
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.Children.Add(ring);
+        Grid.SetColumn(texts, 1);
+        top.Children.Add(texts);
+
+        string timeValue = m.MinutesRemaining is int mm ? U.Minutes(mm) : m.OnPower && !m.IsCharging ? "On power" : "Estimating…";
+        string last = m.IsCharging ? "Charging now" : m.OnPower ? "Plugged in"
+            : m.LastCharge is { } c ? $"{Ago(c.Date)} · {c.Percent}%" : "—";
+        string capacity = m.CurrentMWh is int cur && m.FullChargeMWh is int full ? $"{cur / 1000.0:0.0} / {full / 1000.0:0.0} Wh" : "—";
+        Brush? health = m.HealthPercent switch { < 70 => Pal.Red, < 80 => Pal.Orange, not null => Pal.Green, _ => null };
+        Brush? temp = m.BatteryTemp switch { >= 45 => Pal.Red, >= 38 => Pal.Orange, _ => null };
+
+        var tiles = new Grid();
+        for (int i = 0; i < 2; i++) tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int i = 0; i < 3; i++) tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var items = new[]
+        {
+            U.Tile(m.IsCharging ? "Time to full" : "Time left", timeValue),
+            U.Tile("Last charged", last),
+            U.Tile("Since full charge", capacity),
+            U.Tile("Health", m.HealthPercent is int h ? $"{h}%" : "—", health),
+            U.Tile("Cycle count", m.CycleCount?.ToString() ?? "—"),
+            U.Tile("Temperature", m.BatteryTemp is double bt ? s.FormatTemp(bt) : "—", temp),
+        };
+        items[5].ToolTip = m.BatteryTemp == null ? "This PC does not share the battery temperature with apps." : null;
+        for (int i = 0; i < items.Length; i++)
+        {
+            items[i].Margin = new Thickness(i % 2 == 1 ? 3 : 0, i >= 2 ? 6 : 0, i % 2 == 0 ? 3 : 0, 0);
+            Grid.SetColumn(items[i], i % 2);
+            Grid.SetRow(items[i], i / 2);
+            tiles.Children.Add(items[i]);
+        }
+        Root.Content = U.Card("Battery", "\u26A1", U.V(10, top, tiles));
+    }
+
+    static FrameworkElement Centered(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Center; return e; }
+
+    static string Ago(DateTime d)
+    {
+        var ago = DateTime.Now - d;
+        if (ago.TotalMinutes < 1) return "just now";
+        if (ago.TotalHours < 1) return $"{(int)ago.TotalMinutes}m ago";
+        if (ago.TotalDays < 1) return $"{(int)ago.TotalHours}h {ago.Minutes}m ago";
+        return $"{(int)ago.TotalDays}d ago";
+    }
+}
+
+// MARK: - Time & Date
+
+/// The month shown and the day clicked, shared by the calendar and the prayer card.
+public static class CalendarState
+{
+    public static int? MonthIndex;      // null: the month of today
+    public static DateTime? Selected;   // null: today
+    public static event Action? Changed;
+
+    public static void BackToToday() { Selected = null; MonthIndex = null; Changed?.Invoke(); }
+    public static void Notify() => Changed?.Invoke();
+}
+
+public sealed class TimeDateCard
+{
+    public ContentControl Root { get; } = new();
+    TextBlock? clock, seconds;
+    string key = "";
+
+    public void Tick(DateTime now)
+    {
+        if (Key(now) != key) { Rebuild(now); return; }
+        if (clock != null) clock.Text = now.ToString("t");
+        if (seconds != null) seconds.Text = now.ToString("ss");
+    }
+
+    string Key(DateTime now) =>
+        $"{now:yyyyMMdd}|{CalendarState.MonthIndex}|{CalendarState.Selected:yyyyMMdd}|{AppSettings.S.CalendarMode}|{AppSettings.S.HijriOffset}|{Pal.Dark}";
+
+    public void Rebuild(DateTime now)
+    {
+        key = Key(now);
+        var s = AppSettings.S;
+        clock = U.T(now.ToString("t"), 22, Pal.Text, FontWeights.Bold, digits: true);
+        clock.FontFamily = U.Display;
+        seconds = U.T(now.ToString("ss"), 11, Pal.Text2, FontWeights.SemiBold, digits: true);
+        seconds.VerticalAlignment = VerticalAlignment.Bottom;
+        seconds.Margin = new Thickness(5, 0, 0, 4);
+        var clockRow = U.Spread(U.H(0, clock, seconds), SystemSwitch());
+
+        var body = U.V(5, clockRow, DateStrip(now), MonthHeader(now), MonthGrid(now));
+        var offset = TimeZoneInfo.Local.GetUtcOffset(now);
+        string gmt = $"GMT{(offset < TimeSpan.Zero ? "-" : "+")}{Math.Abs(offset.Hours)}" + (offset.Minutes != 0 ? $":{Math.Abs(offset.Minutes):00}" : "");
+        Root.Content = U.Card("Time & Date", "\U0001F4C5", body, U.T(gmt, 9.5, Pal.Text2, FontWeights.Medium));
+    }
+
+    /// Milady | Hijri
+    UIElement SystemSwitch()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var sys in Enum.GetValues<CalendarSystem>())
+        {
+            bool on = AppSettings.S.CalendarMode == sys;
+            var label = U.T(sys == CalendarSystem.Gregorian ? "Milady" : "Hijri", 9.5, on ? Pal.White : Pal.Text2, FontWeights.SemiBold);
+            row.Children.Add(U.Button(label, () => SwitchTo(sys), sys == CalendarSystem.Gregorian ? "Show the Gregorian (Milady) calendar" : "Show the Hijri calendar",
+                                      on ? Pal.Prayer : Pal.Clear, on ? Pal.Prayer : Pal.RowHover, 10, new Thickness(7, 2, 7, 3)));
+        }
+        return new Border { Background = Pal.Row, CornerRadius = new CornerRadius(12), Padding = new Thickness(2), Child = row, VerticalAlignment = VerticalAlignment.Center };
+    }
+
+    static void SwitchTo(CalendarSystem sys)
+    {
+        var s = AppSettings.S;
+        if (s.CalendarMode == sys) return;
+        s.CalendarMode = sys;
+        s.Save();
+        // Keep the clicked day in view; otherwise go back to this month
+        CalendarState.MonthIndex = CalendarState.Selected is DateTime d ? MonthModel.IndexOf(d, sys, s.HijriOffset) : null;
+        CalendarState.Notify();
+    }
+
+    /// The full Milady and Hijri date of the clicked day (or today)
+    UIElement DateStrip(DateTime now)
+    {
+        var day = CalendarState.Selected ?? now.Date;
+        int diff = (day.Date - now.Date).Days;
+        var h = new HijriDate(day, AppSettings.S.HijriOffset);
+        UIElement right = diff == 0 ? U.T("Today", 9.5, Pal.Prayer, FontWeights.SemiBold) : U.TodayButton(CalendarState.BackToToday, $"{U.RelativeDays(diff)} — back to today");
+        var line1 = U.Spread(U.T(day.ToString("dddd, d MMMM yyyy"), 11, Pal.Text, FontWeights.SemiBold), right);
+        var arabic = U.T($"{HijriDate.WeekdayArabic(day)} {h.Arabic}", 11, Pal.Prayer);
+        arabic.FlowDirection = FlowDirection.RightToLeft;
+        var line2 = U.Spread(U.T(h.English, 11, Pal.Prayer, FontWeights.SemiBold), arabic);
+        return new Border { Background = Pal.PrayerSoft, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 4, 7, 4), Child = U.V(1, line1, line2) };
+    }
+
+    UIElement MonthHeader(DateTime now)
+    {
+        var s = AppSettings.S;
+        int todayIndex = MonthModel.IndexOf(now, s.CalendarMode, s.HijriOffset);
+        var model = new MonthModel(CalendarState.MonthIndex ?? todayIndex, s.CalendarMode, s.HijriOffset);
+
+        var title = U.T(model.Title + "  \u25BE", 12, Pal.Text, FontWeights.SemiBold);
+        Border titleButton = null!;
+        titleButton = U.Button(title, () => OpenMonthMenu(titleButton, model), "Choose a month", null, Pal.RowHover, 6, new Thickness(6, 0, 6, 1));
+        titleButton.HorizontalAlignment = HorizontalAlignment.Center;
+        var sub = U.T(model.Subtitle, 9, Pal.Prayer, FontWeights.SemiBold);
+        sub.HorizontalAlignment = HorizontalAlignment.Center;
+        var middle = U.V(0, titleButton, sub);
+
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var prev = Arrow("\u2039", "Previous month", () => Go(model.Index - 1));
+        var next = Arrow("\u203A", "Next month", () => Go(model.Index + 1));
+        g.Children.Add(prev);
+        Grid.SetColumn(middle, 1); g.Children.Add(middle);
+        Grid.SetColumn(next, 2); g.Children.Add(next);
+        return g;
+    }
+
+    static void Go(int index)
+    {
+        CalendarState.MonthIndex = MonthModel.Clamp(index, AppSettings.S.CalendarMode);
+        CalendarState.Notify();
+    }
+
+    /// A round arrow that fills green under the pointer
+    static Border Arrow(string glyph, string tip, Action onClick)
+    {
+        var t = U.T(glyph, 16, Pal.Prayer, FontWeights.Bold);
+        t.HorizontalAlignment = HorizontalAlignment.Center;
+        t.Margin = new Thickness(0, -3, 0, 0);
+        var b = U.Button(t, onClick, tip, Pal.PrayerSoft, Pal.Prayer, 12);
+        b.Width = 24; b.Height = 24;
+        b.VerticalAlignment = VerticalAlignment.Center;
+        b.MouseEnter += (_, _) => t.Foreground = Pal.White;
+        b.MouseLeave += (_, _) => t.Foreground = Pal.Prayer;
+        return b;
+    }
+
+    static void OpenMonthMenu(FrameworkElement target, MonthModel model)
+    {
+        var sys = AppSettings.S.CalendarMode;
+        var names = sys == CalendarSystem.Gregorian ? CultureInfo.CurrentCulture.DateTimeFormat.MonthNames.Take(12).ToArray() : HijriDate.MonthsEnglish;
+        var menu = new ContextMenu { PlacementTarget = target, Placement = PlacementMode.Bottom };
+        for (int m = 0; m < 12; m++)
+        {
+            int month = m;
+            var item = new MenuItem { Header = names[m], IsCheckable = false, IsChecked = m + 1 == model.Month };
+            item.Click += (_, _) => Go(model.Year * 12 + month);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var prevYear = new MenuItem { Header = $"Previous year ({model.Year - 1})" };
+        prevYear.Click += (_, _) => Go(model.Index - 12);
+        var nextYear = new MenuItem { Header = $"Next year ({model.Year + 1})" };
+        nextYear.Click += (_, _) => Go(model.Index + 12);
+        var thisMonth = new MenuItem { Header = "This month" };
+        thisMonth.Click += (_, _) => { CalendarState.MonthIndex = null; CalendarState.Notify(); };
+        menu.Items.Add(prevYear); menu.Items.Add(nextYear); menu.Items.Add(new Separator()); menu.Items.Add(thisMonth);
+        PanelWindow.TrackMenu(menu);
+        menu.IsOpen = true;
+    }
+
+    /// The month grid with the other calendar's day under each date
+    UIElement MonthGrid(DateTime now)
+    {
+        var s = AppSettings.S;
+        var sys = s.CalendarMode;
+        int todayIndex = MonthModel.IndexOf(now, sys, s.HijriOffset);
+        var model = new MonthModel(CalendarState.MonthIndex ?? todayIndex, sys, s.HijriOffset);
+        var fmt = CultureInfo.CurrentCulture.DateTimeFormat;
+        int firstDay = (int)fmt.FirstDayOfWeek;
+        int lead = ((int)model.Days[0].DayOfWeek - firstDay + 7) % 7;
+        int rows = (lead + model.Days.Count + 6) / 7;
+        double rowHeight = rows > 5 ? 18 : 21;
+
+        var weekdays = new UniformGrid { Columns = 7 };
+        for (int i = 0; i < 7; i++)
+        {
+            var w = U.T(fmt.ShortestDayNames[(i + firstDay) % 7], 8.5, Pal.Text3, FontWeights.SemiBold);
+            w.HorizontalAlignment = HorizontalAlignment.Center;
+            weekdays.Children.Add(w);
+        }
+
+        var cells = new UniformGrid { Columns = 7, Rows = rows };
+        for (int i = 0; i < lead; i++) cells.Children.Add(new Border());
+        foreach (var day in model.Days) cells.Children.Add(Cell(day, now, sys, s.HijriOffset, rowHeight));
+        for (int i = lead + model.Days.Count; i < rows * 7; i++) cells.Children.Add(new Border());
+        cells.Height = rows * rowHeight;
+        return U.V(2, weekdays, cells);
+    }
+
+    static UIElement Cell(DateTime day, DateTime now, CalendarSystem sys, int offset, double height)
+    {
+        bool isToday = day.Date == now.Date;
+        bool isSelected = CalendarState.Selected is DateTime sel && sel.Date == day.Date;
+        var h = new HijriDate(day, offset);
+        bool friday = day.DayOfWeek == DayOfWeek.Friday;
+
+        string main, small; bool smallIsMonth;
+        if (sys == CalendarSystem.Gregorian)
+        {
+            main = day.Day.ToString(); smallIsMonth = h.Day == 1; small = smallIsMonth ? h.MonthShort : h.Day.ToString();
+        }
+        else
+        {
+            main = h.Day.ToString(); smallIsMonth = day.Day == 1;
+            small = smallIsMonth ? CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedMonthName(day.Month) : day.Day.ToString();
+        }
+
+        var big = U.T(main, 10.5, isToday ? Pal.White : friday ? Pal.Prayer : Pal.Text, isToday || isSelected ? FontWeights.Bold : FontWeights.Medium, digits: true);
+        big.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        big.LineHeight = 12;
+        var little = U.T(small, 7.5, isToday ? Pal.White : smallIsMonth ? Pal.Prayer : Pal.Text2, smallIsMonth ? FontWeights.Bold : FontWeights.Normal, digits: true);
+        little.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        little.LineHeight = 8.5;
+        big.HorizontalAlignment = little.HorizontalAlignment = HorizontalAlignment.Center;
+        var stack = U.V(0, big, little);
+        stack.VerticalAlignment = VerticalAlignment.Center;
+
+        var cell = U.Button(stack, () =>
+        {
+            CalendarState.Selected = isSelected || isToday ? null : day.Date;
+            CalendarState.Notify();
+        }, $"{day:D}\n{h.English}  ·  {h.Arabic}", isToday ? Pal.Prayer : Pal.Clear, isToday ? Pal.Prayer : Pal.RowHover, 5);
+        cell.Height = height - 1;
+        cell.Margin = new Thickness(1, 0, 1, 1);
+        if (isSelected)
+        {
+            cell.BorderBrush = isToday ? Pal.White : Pal.Prayer;
+            cell.BorderThickness = new Thickness(1.5);
+        }
+        return cell;
+    }
+}
+
+// MARK: - Prayer times
+
+public sealed class PrayerCard
+{
+    public ContentControl Root { get; } = new();
+    TextBlock? countdown;
+    string key = "";
+
+    public void Tick(DateTime now)
+    {
+        var loc = LocationService.Resolved();
+        var schedule = loc != null ? new PrayerSchedule(now, loc, AppSettings.S) : null;
+        var k = Key(now, loc, schedule);
+        if (k != key) { Rebuild(now, loc, schedule, k); return; }
+        if (countdown != null && schedule != null)
+            countdown.Text = $"{schedule.Next.Name()} in {PrayerSchedule.Countdown(now, schedule.NextTime)}";
+    }
+
+    public void Rebuild(DateTime now) => Rebuild(now, LocationService.Resolved(), null, null);
+
+    static string Key(DateTime now, ResolvedLocation? loc, PrayerSchedule? sc)
+    {
+        var s = AppSettings.S;
+        var modes = string.Join(",", Enum.GetValues<Prayer>().Select(p => s.AlertModeFor(p)));
+        var r = PrayerReminder.Shared;
+        return $"{now:yyyyMMdd}|{loc}|{sc?.Next}|{sc?.NextTime:HHmm}|{CalendarState.Selected:yyyyMMdd}|{modes}|{s.RemindersEnabled}|{s.AthanVoice}|" +
+               $"{s.Method}|{s.HanafiAsr}|{s.HijriOffset}|{r.Banner?.Title}|{AthanPlayer.Shared.IsPlaying}|{LocationService.Shared.Status}|{Pal.Dark}";
+    }
+
+    void Rebuild(DateTime now, ResolvedLocation? loc, PrayerSchedule? schedule, string? k)
+    {
+        var s = AppSettings.S;
+        schedule ??= loc != null ? new PrayerSchedule(now, loc, s) : null;
+        key = k ?? Key(now, loc, schedule);
+        countdown = null;
+
+        UIElement? trailing = null;
+        if (loc != null)
+        {
+            var name = U.T(loc.Name, 9.5, Pal.Text2, FontWeights.Medium);
+            name.MaxWidth = 140;
+            trailing = U.H(3, U.Sym("\U0001F4CD", 8.5, Pal.Text2), name);
+        }
+
+        var body = new StackPanel();
+        if (loc == null || schedule == null)
+        {
+            var loc2 = LocationService.Shared;
+            var msg = U.T(loc2.Status.Length > 0 ? loc2.Status : "Waiting for your location…", 11, Pal.Text2);
+            msg.TextWrapping = TextWrapping.Wrap;
+            body.Children.Add(msg);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+            if (loc2.Denied) buttons.Children.Add(Pill("Open Location Settings", LocationService.OpenPrivacySettings).M(0, 0, 6, 0));
+            buttons.Children.Add(Pill("Choose a city…", () => SettingsWindow.ShowWindow()));
+            body.Children.Add(buttons);
+            Root.Content = U.Card("Prayer Times", "\u262A", body, trailing);
+            return;
+        }
+
+        // A day clicked in the calendar shows that day's times
+        DateTime? otherDay = CalendarState.Selected is DateTime sel && sel.Date != now.Date ? sel.Date : null;
+        var times = otherDay is DateTime od ? PrayerCalculator.Times(od, loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr) : schedule.Today;
+
+        UIElement top;
+        if (PrayerReminder.Shared.Banner is { } b && b.Until > now) top = Banner(b);
+        else if (otherDay is DateTime day) top = OtherDayLine(day, now);
+        else top = StatusLine(schedule, now);
+        if (top is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 0, 6);
+        body.Children.Add(top);
+
+        foreach (var p in Enum.GetValues<Prayer>())
+        {
+            bool isNext = otherDay == null && p == schedule.Next && schedule.NextTime.Date == now.Date;
+            bool isPast = otherDay == null && times.TryGetValue(p, out var tp) && tp < now;
+            body.Children.Add(Row(p, times.TryGetValue(p, out var t) ? t : null, isNext, isPast));
+        }
+        Root.Content = U.Card("Prayer Times", "\u262A", body, trailing);
+    }
+
+    UIElement StatusLine(PrayerSchedule schedule, DateTime now)
+    {
+        var s = AppSettings.S;
+        var athan = AthanPlayer.Shared;
+        if (athan.IsPlaying)
+        {
+            var left = U.H(5, U.Sym("\U0001F50A", 10.5, Pal.Prayer),
+                           U.T($"Athan {s.AthanVoice.Title()}" + (athan.Prayer is Prayer ap ? $" · {ap.Name()}" : ""), 10.5, Pal.Prayer, FontWeights.SemiBold));
+            var stop = U.Button(U.H(3, U.T("\u25A0", 9, Pal.White), U.T("Stop", 9.5, Pal.White, FontWeights.Bold)), () => athan.Stop(),
+                                "Stop the Athan", Pal.Prayer, Pal.PrayerHover, 10, new Thickness(8, 2, 8, 3));
+            return U.Spread(left, stop);
+        }
+        countdown = U.T($"{schedule.Next.Name()} in {PrayerSchedule.Countdown(now, schedule.NextTime)}", 10.5, Pal.Prayer, FontWeights.SemiBold, digits: true);
+        UIElement right;
+        if (s.RemindersEnabled)
+        {
+            var mode = s.AlertModeFor(schedule.Next);
+            right = U.H(3, U.Sym(mode.Glyph(), 9, Pal.Text2),
+                        U.T(mode == AlertMode.Athan ? s.AthanVoice.Title() : mode.ToString(), 9.5, Pal.Text2));
+            ((FrameworkElement)right).ToolTip = $"What happens at {schedule.Next.Name()} — change it with the icons below or in Settings";
+        }
+        else
+        {
+            right = U.Button(U.H(3, U.Sym(AlertMode.Off.Glyph(), 9, Pal.Text2), U.T("Alerts off", 9.5, Pal.Text2, FontWeights.Medium)),
+                             () => { s.RemindersEnabled = true; s.Save(); }, "Every Athan and reminder is off — click to turn them back on",
+                             null, Pal.RowHover, 6, new Thickness(4, 1, 4, 1));
+        }
+        return U.Spread(countdown, right);
+    }
+
+    /// "Thu, 18 Feb · 1 Ramadan / In 61 days" with a button back to today
+    UIElement OtherDayLine(DateTime day, DateTime now)
+    {
+        var h = new HijriDate(day, AppSettings.S.HijriOffset);
+        var left = U.H(5, U.Sym("\U0001F4C5", 10, Pal.Prayer),
+                       U.V(0, U.T($"{day:ddd, d MMM} · {h.Day} {h.MonthEnglish}", 10.5, Pal.Prayer, FontWeights.SemiBold),
+                              U.T(U.RelativeDays((day.Date - now.Date).Days), 9, Pal.Text2)));
+        var today = U.TodayButton(CalendarState.BackToToday);
+        today.VerticalAlignment = VerticalAlignment.Center;
+        return U.Spread(left, today);
+    }
+
+    static UIElement Banner(ReminderBanner b)
+    {
+        var texts = U.V(0, U.T(b.Title, 11, Pal.White, FontWeights.SemiBold), U.T(b.Body, 10, Pal.White));
+        var close = U.Button(U.T("\u2715", 10, Pal.White, FontWeights.Bold), PrayerReminder.Shared.DismissBanner, "Dismiss",
+                             null, Pal.PrayerHover, 8, new Thickness(4, 1, 4, 2));
+        close.VerticalAlignment = VerticalAlignment.Center;
+        return new Border
+        {
+            Background = Pal.Prayer, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 3, 6, 4),
+            Child = U.Spread(U.H(6, U.Sym("\U0001F514", 11, Pal.White), texts), close),
+        };
+    }
+
+    static UIElement Row(Prayer p, DateTime? time, bool isNext, bool isPast)
+    {
+        var s = AppSettings.S;
+        var g = new Grid();
+        foreach (var w in new[] { new GridLength(20), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        var glyph = U.Sym(p.Glyph(), 10.5, isNext ? Pal.Prayer : Pal.Text2);
+        var name = U.T(p.Name(), 12, Pal.Text, isNext ? FontWeights.SemiBold : FontWeights.Normal);
+        var arabic = U.T(p.Arabic(), 11, Pal.Text2).M(7, 0, 0, 0);
+        var names = U.H(0, name, arabic);
+        Grid.SetColumn(names, 1);
+        g.Children.Add(glyph);
+        g.Children.Add(names);
+        if (s.RemindersEnabled)
+        {
+            var mode = s.AlertModeFor(p);
+            var bell = U.Button(U.Sym(mode.Glyph(), 9.5, mode == AlertMode.Off ? Pal.Text3 : Pal.Prayer), () => s.CycleAlertMode(p),
+                                $"{p.Name()}: {mode} — click to change", null, Pal.RowHover, 5, new Thickness(3, 0, 3, 1));
+            bell.Margin = new Thickness(0, 0, 8, 0);
+            Grid.SetColumn(bell, 3);
+            g.Children.Add(bell);
+        }
+        var t = U.T(time?.ToString("t") ?? "—", 12, Pal.Text, isNext ? FontWeights.SemiBold : FontWeights.Medium, digits: true);
+        t.MinWidth = 62;
+        t.TextAlignment = TextAlignment.Right;
+        Grid.SetColumn(t, 4);
+        g.Children.Add(t);
+        return new Border
+        {
+            Child = g, Padding = new Thickness(7, 3.5, 7, 3.5), CornerRadius = new CornerRadius(7),
+            Background = isNext ? Pal.PrayerSoft : Pal.Clear, Opacity = isPast && !isNext ? 0.5 : 1, Margin = new Thickness(0, 0, 0, 1),
+        };
+    }
+
+    public static Border Pill(string text, Action onClick) =>
+        U.Button(U.T(text, 10.5, Pal.Text, FontWeights.Medium), onClick, null, Pal.Row, Pal.RowHover, 6, new Thickness(8, 3, 8, 4));
+}
+
+// MARK: - Clipboard
+
+public sealed class ClipboardCard
+{
+    public ContentControl Root { get; } = new();
+    Guid? copiedId;
+    double scroll;
+    Border? card;
+    readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromSeconds(30) };
+
+    public ClipboardCard()
+    {
+        refresh.Tick += (_, _) => Rebuild();
+        refresh.Start();
+        Root.AllowDrop = true;
+        Root.DragEnter += (_, e) => { e.Effects = DragDropEffects.Copy; if (card != null) card.BorderBrush = Pal.Blue; };
+        Root.DragOver += (_, e) => { e.Effects = DragDropEffects.Copy; e.Handled = true; };
+        Root.DragLeave += (_, _) => { if (card != null) card.BorderBrush = Pal.CardStroke; };
+        Root.Drop += (_, e) =>
+        {
+            if (card != null) card.BorderBrush = Pal.CardStroke;
+            ClipboardStore.Shared.ImportDropped(e.Data);
+        };
+    }
+
+    public void Rebuild()
+    {
+        var store = ClipboardStore.Shared;
+        UIElement? trailing = null;
+        if (store.Items.Count > 0)
+        {
+            var trash = U.Button(U.Sym("\U0001F5D1", 10, Pal.Text2), store.ClearUnpinned, "Clear history (keeps pinned)", null, Pal.RowHover, 5, new Thickness(3, 0, 3, 1));
+            trailing = U.H(6, U.T(store.Items.Count.ToString(), 10, Pal.Text2, FontWeights.Medium, digits: true), trash);
+        }
+
+        UIElement body;
+        if (store.Items.Count == 0)
+        {
+            var icon = U.Sym("\U0001F4CB", 22, Pal.Text3);
+            icon.HorizontalAlignment = HorizontalAlignment.Center;
+            var text = U.T("Copy any text or image and it will be saved here.\nYou can also drop files on this box.", 11, Pal.Text2);
+            text.TextAlignment = TextAlignment.Center;
+            text.TextWrapping = TextWrapping.Wrap;
+            var v = U.V(6, icon, text);
+            v.VerticalAlignment = VerticalAlignment.Center;
+            v.HorizontalAlignment = HorizontalAlignment.Center;
+            body = v;
+        }
+        else
+        {
+            var list = new StackPanel();
+            foreach (var item in store.Items) list.Children.Add(Row(item));
+            var sv = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+            sv.ScrollChanged += (_, e) => scroll = e.VerticalOffset;
+            sv.Loaded += (_, _) => sv.ScrollToVerticalOffset(scroll);
+            body = sv;
+        }
+        card = U.Card("Clipboard", "\U0001F4CB", body, trailing);
+        Root.Content = card;
+    }
+
+    UIElement Row(ClipItem item)
+    {
+        var store = ClipboardStore.Shared;
+        UIElement preview;
+        if (item.Kind == ClipKind.Image && store.Thumbnail(item) is { } img)
+            preview = new Border
+            {
+                Width = 34, Height = 34, CornerRadius = new CornerRadius(7), ClipToBounds = true,
+                Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill },
+            };
+        else
+        {
+            var g = U.Sym(item.Kind == ClipKind.Image ? "\U0001F5BC" : "\u2261", 14, Pal.Text2);
+            g.HorizontalAlignment = HorizontalAlignment.Center;
+            preview = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(7), Background = Pal.Track, Child = g };
+        }
+
+        string title = item.Kind == ClipKind.Text
+            ? (item.Text ?? "").Trim().Replace("\r", " ").Replace("\n", " ")
+            : $"Image · {item.Width}×{item.Height}";
+        var titleText = U.T(title, 11.5, Pal.Text);
+        titleText.TextWrapping = TextWrapping.Wrap;
+        titleText.MaxHeight = 32;
+        var sub = U.T(item.Pinned ? $"Pinned · {U.Ago(item.Date)}" : U.Ago(item.Date), 9.5, Pal.Text3);
+        var texts = U.V(2, titleText, sub).M(8, 0, 4, 0);
+        texts.VerticalAlignment = VerticalAlignment.Center;
+
+        UIElement actions;
+        if (copiedId == item.Id)
+            actions = U.T("\u2713 Copied", 10, Pal.Green, FontWeights.SemiBold);
+        else
+        {
+            var pin = U.Button(U.Sym("\U0001F4CC", 10, item.Pinned ? Pal.Blue : Pal.Text2), () => store.TogglePin(item),
+                               item.Pinned ? "Unpin" : "Pin (never removed)", null, Pal.RowHover, 5, new Thickness(4, 2, 4, 2));
+            var del = U.Button(U.T("\u2715", 10, Pal.Text2, FontWeights.Bold), () => store.Delete(item), "Delete", null, Pal.RowHover, 5, new Thickness(4, 2, 4, 2));
+            pin.Opacity = item.Pinned ? 1 : 0.4;
+            del.Opacity = 0.4;
+            actions = U.H(1, pin, del);
+        }
+        if (actions is FrameworkElement af) af.VerticalAlignment = VerticalAlignment.Center;
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(preview);
+        Grid.SetColumn(texts, 1); grid.Children.Add(texts);
+        Grid.SetColumn(actions, 2); grid.Children.Add(actions);
+
+        var row = U.Button(grid, () => Copy(item), "Click to copy", Pal.Row, Pal.RowHover, 10, new Thickness(6));
+        row.Margin = new Thickness(0, 0, 0, 5);
+        row.MouseEnter += (_, _) => { if (actions is StackPanel sp) foreach (UIElement c in sp.Children) c.Opacity = 1; };
+        row.MouseLeave += (_, _) =>
+        {
+            if (actions is StackPanel sp && sp.Children.Count == 2) { sp.Children[0].Opacity = item.Pinned ? 1 : 0.4; sp.Children[1].Opacity = 0.4; }
+        };
+
+        var menu = new ContextMenu();
+        void Add(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
+        Add("Copy", () => Copy(item));
+        Add(item.Pinned ? "Unpin" : "Pin", () => store.TogglePin(item));
+        Add("Save to Downloads", () => store.SaveToDownloads(item));
+        menu.Items.Add(new Separator());
+        Add("Delete", () => store.Delete(item));
+        PanelWindow.TrackMenu(menu);
+        row.ContextMenu = menu;
+        return row;
+    }
+
+    void Copy(ClipItem item)
+    {
+        ClipboardStore.Shared.Copy(item);
+        copiedId = item.Id;
+        scroll = 0;
+        Rebuild();
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        t.Tick += (_, _) => { t.Stop(); if (copiedId == item.Id) { copiedId = null; Rebuild(); } };
+        t.Start();
+    }
+}
