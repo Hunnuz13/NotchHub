@@ -33,10 +33,16 @@ public sealed class SettingsWindow : Window
         Width = 560; Height = 760;
         MinWidth = 480; MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        try { Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/AppIcon.png")); } catch { }
+        UpdateIcon();
         Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Build();
         Activated += (_, _) => Build();   // picks up changes made in the panel or in Windows Settings
+    }
+
+    /// Light icon in light mode, dark icon in dark mode
+    void UpdateIcon()
+    {
+        try { Icon = BitmapFrame.Create(Pal.IconUri(Pal.UseLightIcon(forTaskbar: false))); } catch { }
     }
 
     void Rebuild() => Dispatcher.BeginInvoke(Build);
@@ -44,6 +50,7 @@ public sealed class SettingsWindow : Window
     void Build()
     {
         var scroll = (Content as ScrollViewer)?.VerticalOffset ?? 0;
+        UpdateIcon();
         page.Children.Clear();
 
         // Appearance

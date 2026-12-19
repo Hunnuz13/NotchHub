@@ -42,10 +42,12 @@ public sealed class App : Application
             theme = AppSettings.S.Theme;
             ApplyControlTheme();
             panel.ApplyTheme();
+            UpdateTrayIcon();
         };
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             if (AppSettings.S.Theme == AppTheme.System) panel.ApplyTheme();
+            UpdateTrayIcon();
         });
     }
 
@@ -75,10 +77,9 @@ public sealed class App : Application
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(new Forms.ToolStripMenuItem("Quit NotchHub", null, (_, _) => Quit()));
 
-        using var iconStream = typeof(App).Assembly.GetManifestResourceStream("AppIcon.ico");
         tray = new Forms.NotifyIcon
         {
-            Icon = iconStream != null ? new System.Drawing.Icon(iconStream) : System.Drawing.SystemIcons.Application,
+            Icon = TrayIcon(),
             Text = "NotchHub",
             ContextMenuStrip = menu,
             Visible = true,
@@ -90,6 +91,22 @@ public sealed class App : Application
             stopAthanItem.Visible = AthanPlayer.Shared.IsPlaying;
             tray.Text = AthanPlayer.Shared.IsPlaying ? "NotchHub · Athan playing" : "NotchHub";
         };
+    }
+
+    /// The light icon on a light taskbar, the dark icon on a dark one
+    static System.Drawing.Icon TrayIcon()
+    {
+        var name = Pal.UseLightIcon(forTaskbar: true) ? "AppIcon-light.ico" : "AppIcon-dark.ico";
+        using var stream = typeof(App).Assembly.GetManifestResourceStream(name);
+        return stream != null ? new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize) : System.Drawing.SystemIcons.Application;
+    }
+
+    void UpdateTrayIcon()
+    {
+        if (tray == null) return;
+        var old = tray.Icon;
+        tray.Icon = TrayIcon();
+        if (old != null && old != System.Drawing.SystemIcons.Application) old.Dispose();
     }
 
     void Quit()

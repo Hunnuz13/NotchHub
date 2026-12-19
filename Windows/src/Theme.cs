@@ -53,6 +53,28 @@ public static class Pal
         catch { return false; }
     }
 
+    /// The taskbar (where the tray icon sits) has its own light/dark setting in Windows
+    public static bool TaskbarIsLight()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return k?.GetValue("SystemUsesLightTheme") is int v && v == 1;
+        }
+        catch { return false; }
+    }
+
+    /// Which app icon to show: the light one in light mode, the dark one otherwise
+    public static bool UseLightIcon(bool forTaskbar) => AppSettings.S.Theme switch
+    {
+        AppTheme.Light => true,
+        AppTheme.Dark => false,
+        _ => forTaskbar ? TaskbarIsLight() : !SystemIsDark(),
+    };
+
+    public static System.Uri IconUri(bool light) =>
+        new($"pack://application:,,,/Assets/AppIcon-{(light ? "light" : "dark")}.png");
+
     public static SolidColorBrush B(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
     public static SolidColorBrush A(Color c, byte alpha) => B(Color.FromArgb(alpha, c.R, c.G, c.B));
 
