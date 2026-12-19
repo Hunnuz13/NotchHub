@@ -20,7 +20,7 @@
 
 | Computer | Download | Works on |
 |---|---|---|
-| **Mac** (Apple Silicon and Intel) | [NotchHub-macOS.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-macOS.zip) | macOS 13 Ventura or newer |
+| **Mac** (Apple Silicon and Intel) | [NotchHub-macOS.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-macOS.zip) — or [install with one command](#install), no warning | macOS 13 Ventura or newer |
 | **Windows** (most PCs) | [NotchHub-Windows-x64.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Windows-x64.zip) | Windows 10 (version 1809 or newer) and Windows 11 |
 | **Windows on ARM** (Snapdragon PCs) | [NotchHub-Windows-arm64.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Windows-arm64.zip) | Windows 10 and 11 on ARM |
 
@@ -59,11 +59,22 @@ The panel fits any screen from 13" to 19" and larger: it scales down slightly on
 
 ### Install
 
+**The easy way (recommended)** — open **Terminal** (in Applications › Utilities), paste this line and press Return:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Hunnuz13/NotchHub/main/install.sh | bash
+```
+
+It downloads the latest NotchHub into your **Applications** folder and opens it — with no "Apple could not verify" message. Run the same line again any time to update. ([See what it does](install.sh).)
+
+**Or download it yourself:**
+
 1. Download **[NotchHub-macOS.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-macOS.zip)**, unzip it, and drag **NotchHub** into your **Applications** folder.
-2. Open it. Because the app is not notarized by Apple, macOS blocks it the first time:
+2. Open it. Because the app is not notarized by Apple, macOS blocks a downloaded copy the first time ("NotchHub.app Not Opened"). Click **Done** — not Move to Trash — then:
    - Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to NotchHub.
    - Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/NotchHub.app`
-3. When asked, allow **Location** (for prayer times) and **Notifications** (for prayer reminders).
+
+When NotchHub opens, allow **Location** (for prayer times) and **Notifications** (for prayer reminders).
 
 NotchHub lives in the **menu bar** at the top of the screen; it has no Dock icon.
 
@@ -102,7 +113,7 @@ Open with **menu bar icon › Settings…** or **⌘,**.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
 - **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
-- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, click **Download**, quit NotchHub, unzip it and replace the app in **Applications**.
+- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, run the [install command](#install) again — or click **Download**, quit NotchHub, unzip it and replace the app in **Applications**.
 - **General:** **Open at login** starts NotchHub when you log in.
 
 ### If you don't allow access
