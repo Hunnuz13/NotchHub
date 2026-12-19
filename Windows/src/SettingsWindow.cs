@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 
 namespace NotchHub;
 
@@ -37,6 +36,14 @@ public sealed class SettingsWindow : Window
         Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Build();
         Activated += (_, _) => Build();   // picks up changes made in the panel or in Windows Settings
+        // Listen turns back into Stop and back again as the Athan starts and ends
+        Action athanChanged = Rebuild;
+        AthanPlayer.Shared.Changed += athanChanged;
+        Closed += (_, _) => AthanPlayer.Shared.Changed -= athanChanged;
+        // Shows the result of "Check for Updates" as soon as it arrives
+        Action updatesChanged = Rebuild;
+        UpdateChecker.Shared.Changed += updatesChanged;
+        Closed += (_, _) => UpdateChecker.Shared.Changed -= updatesChanged;
     }
 
     /// Light icon in light mode, dark icon in dark mode
@@ -78,7 +85,7 @@ public sealed class SettingsWindow : Window
         };
         if (S.UseManualLocation)
         {
-            var box = new TextBox { Text = "", MinWidth = 220, VerticalContentAlignment = VerticalAlignment.Center };
+            var box = new TextBox { Text = "", MinWidth = 220, Padding = new Thickness(4, 3, 4, 3), VerticalContentAlignment = VerticalAlignment.Center };
             var message = Note("");
             var find = new Button { Content = L("Find"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(14, 4, 14, 4) };
             async void Find()
@@ -98,6 +105,7 @@ public sealed class SettingsWindow : Window
             search.Children.Add(find);
             search.Children.Add(box);
             prayerRows.Add(Row(L("City, country"), search));
+            prayerRows.Add(Note(L("Type a city, for example \"Cairo\" or \"Riyadh, Saudi Arabia\", then press Find.")));
             if (S.ManualCity.Length > 0) prayerRows.Add(Row(L("Selected"), Value(S.ManualCity)));
             prayerRows.Add(message);
             prayerRows.Add(Note(L("City search uses the free Open-Meteo service; only the city name you type is sent.")));
@@ -151,11 +159,10 @@ public sealed class SettingsWindow : Window
         volume.ValueChanged += (_, e) => { S.AthanVolume = e.NewValue; player.SetVolume(e.NewValue); S.Save(); };
         Section(L("Athan Voice"),
             Row(L("Athan"), Combo(Enum.GetValues<AthanVoice>(), S.AthanVoice, v => v.Title(), v => { S.AthanVoice = v; S.Save(); Rebuild(); })),
-            AthanFileRow(false),
-            AthanFileRow(true),
+            AthanPreviewRow(false),
+            AthanLibrary.Has(S.AthanVoice, true) ? AthanPreviewRow(true) : new FrameworkElement(),
             Row(L("Volume"), volume),
-            Note(L("Recordings are kept in the Adhan folder.")),
-            Btn(L("Open folder"), () => LocationService.OpenUri(AthanLibrary.Folder)));
+            Note(L("The recordings are built into NotchHub.")));
 
         // Clipboard
         Section(L("Clipboard"),
@@ -163,6 +170,9 @@ public sealed class SettingsWindow : Window
                                        v => { S.HistoryLimit = v; S.Save(); ClipboardStore.Shared.Trim(); })),
             Note(L("Pinned items are always kept. Copies that apps mark as private, like passwords, are ignored.")),
             Btn(L("Clear history (keeps pinned)"), ClipboardStore.Shared.ClearUnpinned));
+
+        // Updates
+        Section(L("Updates"), UpdateRows());
 
         // General
         Section(L("General"),
@@ -181,46 +191,78 @@ public sealed class SettingsWindow : Window
         return $"{sign}{d} day{(Math.Abs(d) == 1 ? "" : "s")}";
     }
 
-    UIElement AthanFileRow(bool fajr)
+    /// The version, the "Check for Updates" button and what the check found.
+    UIElement[] UpdateRows()
+    {
+        var u = UpdateChecker.Shared;
+        var check = Btn(L("Check for Updates"), u.Check);
+        check.IsEnabled = u.State != UpdateChecker.Status.Checking;
+        check.VerticalAlignment = VerticalAlignment.Center;
+        var version = new DockPanel();
+        DockPanel.SetDock(check, Dock.Right);
+        version.Children.Add(check);
+        version.Children.Add(new TextBlock
+        {
+            Text = $"{L("Version")}  {UpdateChecker.CurrentVersion}", FontSize = 14, VerticalAlignment = VerticalAlignment.Center,
+        });
+        var rows = new System.Collections.Generic.List<UIElement> { version };
+        TextBlock Status(string text, Brush brush) => new()
+        {
+            Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = brush, FontWeight = FontWeights.SemiBold,
+        };
+        switch (u.State)
+        {
+            case UpdateChecker.Status.Idle:
+                rows.Add(Note(L("Updates come from NotchHub's GitHub page.")));
+                break;
+            case UpdateChecker.Status.Checking:
+                rows.Add(Note(L("Checking for updates…")));
+                break;
+            case UpdateChecker.Status.UpToDate:
+                rows.Add(Status("\u2714  " + L("You have the latest version ({0}).", UpdateChecker.CurrentVersion), Pal.Green));
+                break;
+            case UpdateChecker.Status.Failed:
+                rows.Add(Status("\u26A0  " + L("Could not check for updates. Check your internet connection and try again."), Pal.Orange));
+                break;
+            case UpdateChecker.Status.Available:
+                rows.Add(Status("\u2B07  " + L("Version {0} is available.", u.LatestVersion), Pal.Blue));
+                var download = Btn(L("Download"), () => LocationService.OpenUri(u.DownloadUrl));
+                download.Margin = new Thickness(0, 0, 8, 0);
+                rows.Add(new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Children = { download, Btn(L("What's New"), () => LocationService.OpenUri(u.PageUrl)) },
+                });
+                rows.Add(Note(L("Quit NotchHub, unzip the download and replace your old NotchHub.exe with the new one.")));
+                break;
+        }
+        return rows.ToArray();
+    }
+
+    /// One built-in recording, with a button to listen to it.
+    UIElement AthanPreviewRow(bool fajr)
     {
         var voice = S.AthanVoice;
-        var file = AthanLibrary.File(voice, fajr);
+        var player = AthanPlayer.Shared;
+        bool playing = player.IsPlaying && (player.Prayer == Prayer.Fajr) == fajr;
         var title = new TextBlock
         {
-            Text = fajr ? L("{0} · Fajr (optional)", voice.Title()) : Lang.IsArabic ? voice.Arabic() : $"{voice.Title()} · {voice.Arabic()}",
+            Text = fajr ? L("{0} · Fajr", voice.Title()) : Lang.IsArabic ? voice.Arabic() : $"{voice.Title()} · {voice.Arabic()}",
             FontSize = 14,
         };
         var sub = new TextBlock
         {
-            Text = file != null ? System.IO.Path.GetFileName(file) : fajr ? L("Not set — the regular Athan is used") : L("No recording yet"),
-            FontSize = 12, Foreground = file == null ? Pal.Orange : SystemColors.GrayTextBrush,
+            Text = fajr ? L("Plays for Fajr") : voice.Muezzin(),
+            FontSize = 12, Foreground = SystemColors.GrayTextBrush,
         };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        if (file != null)
+        var listen = SmallBtn(playing ? "\u25A0  " + L("Stop") : "\u25B6  " + L("Listen"), () =>
         {
-            var player = AthanPlayer.Shared;
-            buttons.Children.Add(SmallBtn(player.IsPlaying ? L("Stop") : L("Preview"), () =>
-            {
-                if (player.IsPlaying) player.Stop(); else player.Play(voice, fajr ? Prayer.Fajr : null);
-                Rebuild();
-            }));
-            buttons.Children.Add(SmallBtn(L("Remove"), () => { player.Stop(); AthanLibrary.Remove(voice, fajr); Rebuild(); }));
-        }
-        buttons.Children.Add(SmallBtn(file == null ? L("Choose file…") : L("Replace…"), () =>
-        {
-            var dlg = new OpenFileDialog
-            {
-                Title = fajr ? L("Choose the {0} Athan recording for Fajr", voice.Title()) : L("Choose the {0} Athan recording", voice.Title()),
-                Filter = L("Audio") + " (*.mp3;*.m4a;*.aac;*.wav;*.wma)|*.mp3;*.m4a;*.aac;*.wav;*.wma",
-            };
-            if (dlg.ShowDialog(this) != true) return;
-            try { AthanLibrary.Install(dlg.FileName, voice, fajr); }
-            catch (Exception ex) { MessageBox.Show(this, L("Could not add this file: {0}", ex.Message), "NotchHub"); }
-            Rebuild();
-        }));
+            if (playing) player.Stop(); else player.Play(voice, fajr ? Prayer.Fajr : null);
+        });
+        listen.VerticalAlignment = VerticalAlignment.Center;
         var g = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-        DockPanel.SetDock(buttons, Dock.Right);
-        g.Children.Add(buttons);
+        DockPanel.SetDock(listen, Dock.Right);
+        g.Children.Add(listen);
         g.Children.Add(new StackPanel { Children = { title, sub } });
         return g;
     }

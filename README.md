@@ -45,13 +45,13 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 - 14 calculation methods (Umm al-Qura, Egyptian, Muslim World League, ISNA, Karachi and more) and Hanafi or standard Asr.
 - For each prayer choose **Athan**, **Notify** or **Off**. Sunrise can notify you that Fajr time has ended.
 - An optional reminder 5–30 minutes before each prayer, and one switch to silence everything.
-- The **Makkah**, **Madinah** or **Al-Aqsa** Athan — see [Adding the Athan recordings](#adding-the-athan-recordings).
+- The **Makkah**, **Madinah** or **Al-Aqsa** Athan, built in — see [The Athan recordings](#the-athan-recordings).
 
 **Clipboard** — everything you copy (text and images), newest first. Copies that password managers mark as private are skipped.
 
 **English and العربية** — the whole app (panel, Settings, menus and notifications) is in English or Arabic. Arabic is laid out right to left. Times and numbers use 0–9 digits; the Arabic Hijri line keeps Arabic-Indic digits. By default the app follows your computer's language: Arabic if it is set to Arabic, English for any other language. You can choose another in **Settings › Appearance › Language**.
 
-The panel fits any screen: it scales down on smaller screens (13" laptops, small displays) and becomes slightly larger on wide ones (15"–17" laptops and large monitors). Its colors follow light or dark mode.
+The panel fits any screen from 13" to 19" and larger: it scales down slightly on small or low-resolution screens (13" laptops, 1280-wide displays) and grows gradually on wider ones — about 110% on 15"–16" laptops and up to 125% on 17"–19" Full HD screens and larger monitors — without ever covering more than about 45% of the screen's height. Its colors follow light or dark mode.
 
 ---
 
@@ -97,11 +97,12 @@ While the Athan plays, the menu bar icon turns into a speaker.
 Open with **menu bar icon › Settings…** or **⌘,**.
 
 - **Appearance:** **Language** (Match System, English or العربية); Match System, Light or Dark; °C or °F.
-- **Prayer Times:** calculation method, Asr, and **Automatic** location or **Choose a city**.
+- **Prayer Times:** calculation method, Asr, and **Automatic** location or **Choose a city** (type or paste "City" or "City, Country", in English or Arabic, and click **Find**).
 - **Hijri Date:** adjust by ±2 days to match your country's moon sighting.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
-- **Athan Voice:** Makkah, Madinah or Al-Aqsa, your recordings, and volume.
+- **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
+- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, click **Download**, quit NotchHub, unzip it and replace the app in **Applications**.
 - **General:** **Open at login** starts NotchHub when you log in.
 
 ### If you don't allow access
@@ -116,7 +117,7 @@ Open with **menu bar icon › Settings…** or **⌘,**.
 
 ### Uninstall
 
-Quit NotchHub from the menu bar icon, delete it from **Applications**, and, to remove your clipboard history and recordings too, delete `~/Library/Application Support/NotchHub`.
+Quit NotchHub from the menu bar icon, delete it from **Applications**, and, to remove your clipboard history too, delete `~/Library/Application Support/NotchHub`.
 
 ---
 
@@ -164,11 +165,12 @@ When the Athan plays, the notification also has a **Stop Athan** button.
 Open with **right-click on the tray icon › Settings…**.
 
 - **Appearance:** **Language** (Match System, English or العربية); Match Windows, Light or Dark; °C or °F.
-- **Prayer Times:** calculation method, Asr, and **Automatic** location or **Choose a city** (type "City" or "City, Country" and click **Find**).
+- **Prayer Times:** calculation method, Asr, and **Automatic** location or **Choose a city** (type "City" or "City, Country", in English or Arabic, and click **Find**).
 - **Hijri Date:** adjust by ±2 days to match your country's moon sighting.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
-- **Athan Voice:** Makkah, Madinah or Al-Aqsa, your recordings, and volume.
+- **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
+- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, click **Download** (the right file for your PC is picked for you), quit NotchHub, unzip it and replace your old **NotchHub.exe**.
 - **General:** **Start NotchHub when Windows starts**.
 
 ### If you don't allow access
@@ -184,19 +186,21 @@ Open with **right-click on the tray icon › Settings…**.
 
 ### Uninstall
 
-Turn off **Start NotchHub when Windows starts** in Settings, quit from the tray icon, delete **NotchHub.exe**, and, to remove your settings, clipboard history and recordings too, delete the `%APPDATA%\NotchHub` folder.
+Turn off **Start NotchHub when Windows starts** in Settings, quit from the tray icon, delete **NotchHub.exe**, and, to remove your settings and clipboard history too, delete the `%APPDATA%\NotchHub` folder and `%LOCALAPPDATA%\NotchHub` (the Athan copies).
 
 ---
 
-## Adding the Athan recordings
+## The Athan recordings
 
-**The recordings are not included.** Add the audio files you want to use (MP3, M4A, AAC or WAV; also WMA on Windows):
+The three Athan voices are built into NotchHub — there is nothing to download or choose. Pick one in **Settings › Athan Voice** and click **Listen** to hear it.
 
-1. Open **Settings › Athan Voice** and pick **Makkah**, **Madinah** or **Al-Aqsa**.
-2. Click **Choose file…** and select the recording. Use **Preview** to hear it.
-3. Optionally add a separate **Fajr** recording for each voice (with "الصلاة خير من النوم").
+| Voice | Muezzin |
+|---|---|
+| **Makkah** — المسجد الحرام | Sheikh Ali Ahmed Mulla, plus a separate Fajr Athan (with "الصلاة خير من النوم") |
+| **Madinah** — المسجد النبوي | Sheikh Abdulrahman Khashoggi |
+| **Al-Aqsa** — المسجد الأقصى | Sheikh Naji Qazzaz |
 
-Until a recording is added, a short alert sound plays at prayer time instead.
+The recordings come from the [Azaan of World Mosques](https://archive.org/details/azaan-of-world-mosques-english) collection on the Internet Archive, which is marked as public domain. They were trimmed, set to the same loudness and saved as AAC (`macOS/Resources/Adhan`, `Windows/Assets/Adhan`).
 
 ## Privacy
 
@@ -204,6 +208,7 @@ NotchHub has no servers, no accounts and no tracking.
 
 - **Location** is used only to calculate prayer times. It comes from your computer's location services (Apple's on Mac, Microsoft's on Windows); on Mac, the name of your city is looked up through Apple.
 - **City search** sends the city name you type to Apple (Mac) or to the free [Open-Meteo](https://open-meteo.com/) geocoding service (Windows).
+- **Check for Updates** asks GitHub for the latest release only when you click it; nothing about you is sent.
 - **Clipboard history and settings** are stored only on your computer: `~/Library/Application Support/NotchHub` and the app's preferences on Mac, `%APPDATA%\NotchHub` on Windows.
 
 The Hijri date follows the Umm al-Qura calendar.

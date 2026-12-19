@@ -271,7 +271,6 @@ struct BatterySection: View {
         if mon.onPower { return L("Plugged in") }
         guard let c = mon.lastCharge else { return "—" }
         let ago = Date().timeIntervalSince(c.date)
-        let when: String
         if ago < 60 { return c.exact ? "\(L("just now")) · \(c.percent)%" : L("just now") }
         let span: String
         if ago < 3600 { span = Lang.minutes(Int(ago / 60)) }

@@ -17,7 +17,7 @@
     <!-- The .exe file can only carry one icon; the tray and windows switch to the light one in light mode -->
     <ApplicationIcon>Assets\AppIcon-dark.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>NotchHub</Product>
     <Description>Battery, CPU and RAM, date and Hijri calendar, prayer times with Athan, and clipboard history in one panel.</Description>
     <!-- The Fluent (Windows 11 style) theme for standard controls is marked experimental in WPF -->
@@ -43,6 +43,8 @@
     <Resource Include="Assets\AppIcon-light.png" />
     <EmbeddedResource Include="Assets\AppIcon-dark.ico" LogicalName="AppIcon-dark.ico" />
     <EmbeddedResource Include="Assets\AppIcon-light.ico" LogicalName="AppIcon-light.ico" />
+    <!-- The built-in Athan recordings -->
+    <EmbeddedResource Include="Assets\Adhan\*.m4a" LogicalName="Adhan.%(Filename).m4a" />
   </ItemGroup>
 
 </Project>

@@ -90,24 +90,61 @@ public sealed class LocationService
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
-    /// Looks up "City" or "City, Country" with the free Open-Meteo geocoding service.
+    /// Looks up "City" or "City, Country" (in English or Arabic) with the free Open-Meteo geocoding service.
     public static async Task<ResolvedLocation?> FindCityAsync(string query)
     {
-        var parts = query.Split(',', 2, StringSplitOptions.TrimEntries);
+        // "Cairo, Egypt", "القاهرة، مصر" or just "Cairo"
+        var parts = query.Split(new[] { ',', '،' }, 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return null;
         string name = parts[0], country = parts.Length > 1 ? parts[1] : "";
-        var url = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(name)}&count=10&language={(Lang.IsArabic ? "ar" : "en")}&format=json";
+        // Search in the language the name is typed in; the service only matches names in that language
+        bool typedArabic = query.Any(c => c >= '\u0600' && c <= '\u06FF');
+        string searchLang = typedArabic ? "ar" : "en", showLang = Lang.IsArabic ? "ar" : "en";
         try
         {
-            using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
-            if (!doc.RootElement.TryGetProperty("results", out var results)) return null;
-            var list = results.EnumerateArray().ToList();
-            var pick = list.FirstOrDefault(r => country.Length > 0 &&
-                ((r.TryGetProperty("country", out var c) && c.GetString()!.Contains(country, StringComparison.OrdinalIgnoreCase)) ||
-                 (r.TryGetProperty("country_code", out var cc) && string.Equals(cc.GetString(), country, StringComparison.OrdinalIgnoreCase))));
-            if (pick.ValueKind == JsonValueKind.Undefined) pick = list.FirstOrDefault();
-            if (pick.ValueKind == JsonValueKind.Undefined) return null;
-            string city = pick.GetProperty("name").GetString() ?? name;
-            string ctry = pick.TryGetProperty("country", out var cn) ? cn.GetString() ?? "" : "";
+            // "المدينة المنورة" is not known as a whole, but "المدينة" is: drop words from the end until a name is found
+            var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+            var list = new System.Collections.Generic.List<JsonElement>();
+            while (true)
+            {
+                var url = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(string.Join(' ', words))}&count=20&language={searchLang}&format=json";
+                using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
+                if (doc.RootElement.TryGetProperty("results", out var results))
+                    list = results.EnumerateArray().Select(r => r.Clone()).ToList();
+                if (list.Count > 0 || words.Count < 2) break;
+                words.RemoveAt(words.Count - 1);
+            }
+            if (list.Count == 0) return null;
+
+            static string Str(JsonElement e, string key) =>
+                e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+            static long Population(JsonElement e) =>
+                e.TryGetProperty("population", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
+
+            if (country.Length > 0)
+            {
+                var inCountry = list.Where(r => Str(r, "country").Contains(country, StringComparison.OrdinalIgnoreCase) ||
+                                                country.Contains(Str(r, "country"), StringComparison.OrdinalIgnoreCase) && Str(r, "country").Length > 0 ||
+                                                string.Equals(Str(r, "country_code"), country, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (inCountry.Count > 0) list = inCountry;
+            }
+            // The biggest matching city ("Mecca" is Mecca in Saudi Arabia, not the town in the US)
+            var pick = list.OrderByDescending(Population).First();
+
+            string city = Str(pick, "name"), ctry = Str(pick, "country");
+            // Show the name in the app language
+            if (showLang != searchLang && pick.TryGetProperty("id", out var id))
+            {
+                try
+                {
+                    using var local = JsonDocument.Parse(await Http.GetStringAsync(
+                        $"https://geocoding-api.open-meteo.com/v1/get?id={id.GetRawText()}&language={showLang}"));
+                    city = Str(local.RootElement, "name") is { Length: > 0 } c ? c : city;
+                    ctry = Str(local.RootElement, "country") is { Length: > 0 } k ? k : ctry;
+                }
+                catch { }
+            }
+            if (city.Length == 0) city = name;
             return new ResolvedLocation(pick.GetProperty("latitude").GetDouble(), pick.GetProperty("longitude").GetDouble(),
                                         ctry.Length > 0 ? $"{city}{(Lang.IsArabic ? "، " : ", ")}{ctry}" : city);
         }

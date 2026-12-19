@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import ServiceManagement
-import UniformTypeIdentifiers
 
 enum AppTheme: String, CaseIterable, Identifiable {
     case system, light, dark
@@ -168,8 +167,6 @@ final class SettingsUIState: ObservableObject {
     @Published var searchMessage = ""
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginError = ""
-    @Published var athanMessage = ""
-    @Published var refresh = 0   // bumped after a recording is added or removed
 }
 
 struct SettingsView: View {
@@ -177,6 +174,7 @@ struct SettingsView: View {
     @ObservedObject var location = LocationProvider.shared
     @ObservedObject var player = AthanPlayer.shared
     @ObservedObject var reminder = PrayerReminder.shared
+    @ObservedObject var updates = UpdateChecker.shared
     @StateObject private var ui = SettingsUIState()
 
     var body: some View {
@@ -215,10 +213,16 @@ struct SettingsView: View {
 
                 if settings.useManualLocation {
                     HStack {
-                        TextField(L("City, country"), text: $ui.citySearch)
+                        TextField("", text: $ui.citySearch, prompt: Text(L("City, country")))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: .infinity)
                             .onSubmit(findCity)
                         Button(L("Find"), action: findCity)
+                            .disabled(ui.citySearch.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
+                    Text(L("Type a city, for example \"Cairo\" or \"Riyadh, Saudi Arabia\", then press Find."))
+                        .font(.caption).foregroundStyle(.secondary)
                     if !settings.manualCity.isEmpty {
                         LabeledContent(L("Selected"), value: settings.manualCity)
                     }
@@ -282,24 +286,16 @@ struct SettingsView: View {
                     ForEach(Lang.ordered(AthanVoice.allCases)) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                athanFileRow(fajr: false)
-                athanFileRow(fajr: true)
+                athanPreviewRow(fajr: false)
+                if AthanLibrary.file(settings.athanVoice, fajr: true) != nil {
+                    athanPreviewRow(fajr: true)
+                }
                 HStack {
                     Text(L("Volume"))
                     Slider(value: $settings.athanVolume, in: 0.1...1)
                 }
-                if !ui.athanMessage.isEmpty {
-                    Text(ui.athanMessage).font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
-                    Text(L("Recordings are kept in the Adhan folder.")).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L("Open folder")) {
-                        try? FileManager.default.createDirectory(at: AthanLibrary.folder, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(AthanLibrary.folder)
-                    }
-                    .controlSize(.small)
-                }
+                Text(L("The recordings are built into NotchHub."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section(L("Clipboard")) {
@@ -309,6 +305,17 @@ struct SettingsView: View {
                 Button(L("Clear history (keeps pinned)"), role: .destructive) {
                     ClipboardStore.shared.clearUnpinned()
                 }
+            }
+
+            Section(L("Updates")) {
+                LabeledContent(L("Version")) {
+                    HStack(spacing: 10) {
+                        Text(UpdateChecker.currentVersion).foregroundStyle(.secondary)
+                        Button(L("Check for Updates")) { updates.check() }
+                            .disabled(updates.state == .checking)
+                    }
+                }
+                updateStatus
             }
 
             Section(L("General")) {
@@ -346,6 +353,38 @@ struct SettingsView: View {
         return "\(sign)\(n) day\(abs(n) == 1 ? "" : "s")"
     }
 
+    @ViewBuilder private var updateStatus: some View {
+        switch updates.state {
+        case .idle:
+            Text(L("Updates come from NotchHub's GitHub page."))
+                .font(.caption).foregroundStyle(.secondary)
+        case .checking:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(L("Checking for updates…")).foregroundStyle(.secondary)
+            }
+        case .upToDate:
+            Label(L("You have the latest version ({0}).", UpdateChecker.currentVersion), systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case .failed:
+            Label(L("Could not check for updates. Check your internet connection and try again."),
+                  systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        case let .available(version, download, page):
+            VStack(alignment: .leading, spacing: 8) {
+                Label(L("Version {0} is available.", version), systemImage: "arrow.down.circle.fill")
+                    .foregroundStyle(.blue).font(.body.weight(.semibold))
+                HStack {
+                    Button(L("Download")) { NSWorkspace.shared.open(download) }
+                        .buttonStyle(.borderedProminent)
+                    Button(L("What's New")) { NSWorkspace.shared.open(page) }
+                }
+                Text(L("Quit NotchHub, unzip the download and move NotchHub to your Applications folder, replacing the old one."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     @ViewBuilder private var notificationStatusRow: some View {
         if !reminder.notificationsAllowed {
             HStack(alignment: .top, spacing: 8) {
@@ -365,50 +404,24 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private func athanFileRow(fajr: Bool) -> some View {
+    /// One built-in recording, with a button to listen to it.
+    @ViewBuilder private func athanPreviewRow(fajr: Bool) -> some View {
         let voice = settings.athanVoice
-        let file = AthanLibrary.file(voice, fajr: fajr)
-        let _ = ui.refresh
+        let playing = player.isPlaying && player.previewFajr == fajr
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(fajr ? L("{0} · Fajr (optional)", voice.title) : (Lang.isArabic ? voice.arabic : "\(voice.title) · \(voice.arabic)"))
-                Text(file?.lastPathComponent ?? (fajr ? L("Not set — the regular Athan is used") : L("No recording yet")))
-                    .font(.caption).foregroundStyle(file == nil ? .orange : .secondary)
+                Text(fajr ? L("{0} · Fajr", voice.title) : (Lang.isArabic ? voice.arabic : "\(voice.title) · \(voice.arabic)"))
+                Text(fajr ? L("Plays for Fajr") : voice.muezzin)
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if file != nil {
-                Button {
-                    if player.isPlaying { player.stop() } else { player.play(voice, for: fajr ? .fajr : nil) }
-                } label: {
-                    Image(systemName: player.isPlaying ? "stop.fill" : "play.fill")
-                }
-                .help(player.isPlaying ? L("Stop") : L("Preview"))
-                Button(L("Remove")) {
-                    player.stop()
-                    AthanLibrary.remove(voice, fajr: fajr)
-                    ui.refresh += 1
-                }
+            Button {
+                if playing { player.stop() } else { player.play(voice, for: fajr ? .fajr : nil) }
+            } label: {
+                Label(playing ? L("Stop") : L("Listen"), systemImage: playing ? "stop.fill" : "play.fill")
             }
-            Button(file == nil ? L("Choose file…") : L("Replace…")) { chooseAthan(voice, fajr: fajr) }
         }
         .controlSize(.small)
-    }
-
-    private func chooseAthan(_ voice: AthanVoice, fajr: Bool) {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio]
-        panel.allowsMultipleSelection = false
-        panel.message = fajr ? L("Choose the {0} Athan recording for Fajr", voice.title) : L("Choose the {0} Athan recording", voice.title)
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try AthanLibrary.install(url, voice: voice, fajr: fajr)
-            ui.athanMessage = fajr ? L("Added {0} as the {1} Athan for Fajr.", url.lastPathComponent, voice.title)
-                : L("Added {0} as the {1} Athan.", url.lastPathComponent, voice.title)
-        } catch {
-            ui.athanMessage = L("Could not add this file: {0}", error.localizedDescription)
-        }
-        ui.refresh += 1
     }
 
     private func findCity() {

@@ -19,6 +19,14 @@ enum AthanVoice: String, CaseIterable, Identifiable {
         case .aqsa: return "المسجد الأقصى"
         }
     }
+    /// The muezzin of the built-in recording
+    var muezzin: String {
+        switch self {
+        case .makkah: return L("Sheikh Ali Ahmed Mulla")
+        case .madinah: return L("Sheikh Abdulrahman Khashoggi")
+        case .aqsa: return L("Sheikh Naji Qazzaz")
+        }
+    }
 }
 
 /// What happens at a prayer's time.
@@ -62,30 +70,18 @@ enum PrivacySettings {
     }
 }
 
-/// Athan recordings live in ~/Library/Application Support/NotchHub/Adhan, one file per voice:
-/// makkah.mp3, madinah.mp3, aqsa.mp3 — and optionally makkah_fajr.mp3 etc. for Fajr.
-/// Files placed in the app bundle's Resources/Adhan folder are used as a fallback.
+/// The Athan recordings are built into the app (Resources/Adhan): makkah, madinah, aqsa,
+/// and makkah_fajr, a Fajr Athan that is used for Fajr when there is one for the voice.
 enum AthanLibrary {
-    static let extensions = ["mp3", "m4a", "aac", "wav", "aiff", "caf"]
+    static let extensions = ["m4a", "mp3"]
 
-    static var folder: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("NotchHub/Adhan", isDirectory: true)
-    }
-
-    private static func baseName(_ voice: AthanVoice, fajr: Bool) -> String {
-        fajr ? "\(voice.rawValue)_fajr" : voice.rawValue
-    }
-
-    /// The exact file for this slot, without falling back from Fajr to the regular one.
+    /// The exact recording for this slot, without falling back from Fajr to the regular one.
     static func file(_ voice: AthanVoice, fajr: Bool) -> URL? {
-        let name = baseName(voice, fajr: fajr)
-        let dirs = [folder, Bundle.main.resourceURL?.appendingPathComponent("Adhan")].compactMap { $0 }
-        for dir in dirs {
-            for ext in extensions {
-                let url = dir.appendingPathComponent(name).appendingPathExtension(ext)
-                if FileManager.default.fileExists(atPath: url.path) { return url }
-            }
+        guard let dir = Bundle.main.resourceURL?.appendingPathComponent("Adhan") else { return nil }
+        let name = fajr ? "\(voice.rawValue)_fajr" : voice.rawValue
+        for ext in extensions {
+            let url = dir.appendingPathComponent(name).appendingPathExtension(ext)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
         }
         return nil
     }
@@ -95,20 +91,6 @@ enum AthanLibrary {
         if prayer == .fajr, let f = file(voice, fajr: true) { return f }
         return file(voice, fajr: false)
     }
-
-    static func install(_ source: URL, voice: AthanVoice, fajr: Bool) throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        remove(voice, fajr: fajr)
-        let ext = source.pathExtension.lowercased()
-        let dest = folder.appendingPathComponent(baseName(voice, fajr: fajr)).appendingPathExtension(ext)
-        try FileManager.default.copyItem(at: source, to: dest)
-    }
-
-    static func remove(_ voice: AthanVoice, fajr: Bool) {
-        for ext in extensions {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(baseName(voice, fajr: fajr)).appendingPathExtension(ext))
-        }
-    }
 }
 
 final class AthanPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
@@ -117,10 +99,12 @@ final class AthanPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var isPlaying = false
     /// The prayer the Athan is playing for; nil for a preview
     @Published private(set) var prayer: Prayer?
+    /// Whether the recording playing is the Fajr one
+    var previewFajr: Bool { prayer == .fajr }
 
     private var player: AVAudioPlayer?
 
-    /// Returns false when no recording is set up for this voice (a short alert sound plays instead).
+    /// Returns false when the recording cannot be played (a short alert sound plays instead).
     @discardableResult
     func play(_ voice: AthanVoice, for prayer: Prayer?) -> Bool {
         stop()
@@ -257,9 +241,9 @@ final class PrayerReminder: NSObject, ObservableObject, UNUserNotificationCenter
                 alert(title: L("Sunrise · Fajr time has ended"),
                       body: Lang.isArabic ? "Sunrise · Fajr time has ended" : "الشروق · انتهى وقت صلاة الفجر", athan: false)
             } else if mode == .athan {
-                let played = AthanPlayer.shared.play(s.athanVoice, for: prayer)
+                AthanPlayer.shared.play(s.athanVoice, for: prayer)
                 alert(title: L("It's time for {0}", prayer.name),
-                      body: played ? L("Athan {0}", s.athanVoice.title) : L("Add an Athan recording in Settings"),
+                      body: L("Athan {0}", s.athanVoice.title),
                       athan: true)
             } else {
                 alert(title: L("It's time for {0}", prayer.name), body: otherLanguageLine(prayer), athan: false)

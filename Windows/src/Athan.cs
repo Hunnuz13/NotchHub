@@ -33,6 +33,14 @@ public static class AlertModes
 
     public static string Title(this AlertMode m) => L(m.ToString());
 
+    /// The muezzin of the built-in recording
+    public static string Muezzin(this AthanVoice v) => v switch
+    {
+        AthanVoice.Makkah => L("Sheikh Ali Ahmed Mulla"),
+        AthanVoice.Madinah => L("Sheikh Abdulrahman Khashoggi"),
+        _ => L("Sheikh Naji Qazzaz"),
+    };
+
     public static string Arabic(this AthanVoice v) => v switch
     {
         AthanVoice.Makkah => "المسجد الحرام",
@@ -41,54 +49,44 @@ public static class AlertModes
     };
 }
 
-/// Athan recordings live in %APPDATA%\NotchHub\Adhan, one file per voice: makkah.mp3, madinah.mp3, aqsa.mp3,
-/// and optionally makkah_fajr.mp3 etc. for Fajr. An "Adhan" folder next to NotchHub.exe also works.
+/// The Athan recordings are built into NotchHub.exe (Assets\Adhan): makkah, madinah, aqsa, and makkah_fajr,
+/// a Fajr Athan used for Fajr when there is one for the voice. Windows plays them from a copy in
+/// %LOCALAPPDATA%\NotchHub\Adhan, written the first time each one is needed.
 public static class AthanLibrary
 {
-    public static readonly string[] Extensions = { "mp3", "m4a", "aac", "wav", "wma" };
+    static string Name(AthanVoice v, bool fajr) => fajr ? $"{v.ToString().ToLowerInvariant()}_fajr" : v.ToString().ToLowerInvariant();
 
-    public static string Folder
-    {
-        get
-        {
-            var p = Path.Combine(Paths.Data, "Adhan");
-            Directory.CreateDirectory(p);
-            return p;
-        }
-    }
+    static string Resource(AthanVoice v, bool fajr) => $"Adhan.{Name(v, fajr)}.m4a";
 
-    static string BaseName(AthanVoice v, bool fajr) => fajr ? $"{v.ToString().ToLowerInvariant()}_fajr" : v.ToString().ToLowerInvariant();
+    /// Whether the app has this recording (every voice has a regular one; only some have a Fajr one).
+    public static bool Has(AthanVoice v, bool fajr) =>
+        typeof(AthanLibrary).Assembly.GetManifestResourceInfo(Resource(v, fajr)) != null;
 
+    /// The exact recording for this slot as a file, without falling back from Fajr to the regular one.
     public static string? File(AthanVoice v, bool fajr)
     {
-        var dirs = new[] { Folder, Path.Combine(AppContext.BaseDirectory, "Adhan") };
-        foreach (var dir in dirs)
-            foreach (var ext in Extensions)
+        using var src = typeof(AthanLibrary).Assembly.GetManifestResourceStream(Resource(v, fajr));
+        if (src == null) return null;
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchHub", "Adhan");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"{Name(v, fajr)}.m4a");
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length != src.Length)
             {
-                var p = Path.Combine(dir, $"{BaseName(v, fajr)}.{ext}");
-                if (System.IO.File.Exists(p)) return p;
+                var tmp = path + ".tmp";
+                using (var dst = System.IO.File.Create(tmp)) src.CopyTo(dst);
+                System.IO.File.Move(tmp, path, true);
             }
-        return null;
+            return path;
+        }
+        catch { return null; }
     }
 
     /// The Fajr recording for Fajr when there is one, otherwise the regular one.
     public static string? Playable(AthanVoice v, Prayer? prayer) =>
         (prayer == Prayer.Fajr ? File(v, true) : null) ?? File(v, false);
-
-    public static void Install(string source, AthanVoice v, bool fajr)
-    {
-        Remove(v, fajr);
-        var ext = Path.GetExtension(source).TrimStart('.').ToLowerInvariant();
-        System.IO.File.Copy(source, Path.Combine(Folder, $"{BaseName(v, fajr)}.{ext}"), true);
-    }
-
-    public static void Remove(AthanVoice v, bool fajr)
-    {
-        foreach (var ext in Extensions)
-        {
-            try { System.IO.File.Delete(Path.Combine(Folder, $"{BaseName(v, fajr)}.{ext}")); } catch { }
-        }
-    }
 }
 
 public sealed class AthanPlayer
@@ -108,7 +106,7 @@ public sealed class AthanPlayer
         player.MediaFailed += (_, _) => Stop();
     }
 
-    /// Returns false when no recording is set up for this voice (a short alert sound plays instead).
+    /// Returns false when the recording cannot be played (a short alert sound plays instead).
     public bool Play(AthanVoice voice, Prayer? prayer)
     {
         Stop();
@@ -220,10 +218,8 @@ public sealed class PrayerReminder
                       Lang.IsArabic ? "Sunrise · Fajr time has ended" : "الشروق · انتهى وقت صلاة الفجر", false);
             else if (mode == AlertMode.Athan)
             {
-                bool played = AthanPlayer.Shared.Play(s.AthanVoice, prayer);
-                Alert(L("It's time for {0}", prayer.Name()),
-                      played ? L("Athan {0}", s.AthanVoice.Title()) : L("Add an Athan recording in Settings"),
-                      true);
+                AthanPlayer.Shared.Play(s.AthanVoice, prayer);
+                Alert(L("It's time for {0}", prayer.Name()), L("Athan {0}", s.AthanVoice.Title()), true);
             }
             else
                 Alert(L("It's time for {0}", prayer.Name()),

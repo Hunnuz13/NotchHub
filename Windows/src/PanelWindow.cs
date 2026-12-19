@@ -19,7 +19,12 @@ public sealed class PanelWindow : Window
     const double ContentHeight = 300;
     const double ShadowMargin = 24;
     const double TopInset = 12;
-    const double MinDesignWidth = 1264, MaxDesignWidth = 1480, LargeScreenWidth = 1680, LargeScale = 1.1;
+    const double MinDesignWidth = 1264, MaxDesignWidth = 1480;
+    /// How big the panel is drawn for a screen of this width (in Windows' scaled pixels). Between two steps the size
+    /// changes gradually: 13"–14" laptops 100%, 15"–16" about 110%, 17"–19" screens and wider up to 125%.
+    static readonly (double Width, double Scale)[] ScaleSteps = { (1600, 1.0), (1680, 1.1), (1920, 1.25) };
+    /// The open panel never covers more than this part of the screen's height
+    const double MaxHeightShare = 0.45;
     /// Width of the area at the top-center of the screen that opens the panel
     const double HotZoneWidth = 360;
 
@@ -126,12 +131,33 @@ public sealed class PanelWindow : Window
         chip.Rebuild(); battery.Rebuild(); timeDate.Rebuild(now); prayer.Rebuild(now); clipboard.Rebuild();
     }
 
-    /// Fits the panel to the screen: smaller screens scale it down, large ones (15"–17" laptops, big monitors) a little up.
+    /// Fits the panel to the screen, from 13" laptops to 19" monitors and larger.
+    public static double FitScale(double screen, double screenHeight)
+    {
+        double available = screen - 40;
+        double s;
+        if (available < MinDesignWidth) s = available / MinDesignWidth;   // small screens: shrink so nothing is cut off
+        else
+        {
+            s = ScaleSteps[^1].Scale;
+            for (int i = 0; i + 1 < ScaleSteps.Length; i++)
+            {
+                var (a, b) = (ScaleSteps[i], ScaleSteps[i + 1]);
+                if (screen >= b.Width) continue;
+                s = screen <= a.Width ? a.Scale : a.Scale + (b.Scale - a.Scale) * (screen - a.Width) / (b.Width - a.Width);
+                break;
+            }
+        }
+        // Short screens (for example 1280 × 720): keep the panel from covering too much
+        s = Math.Min(s, screenHeight * MaxHeightShare / ContentHeight);
+        return Math.Max(0.6, s);
+    }
+
     void Layout()
     {
         double screen = SystemParameters.PrimaryScreenWidth;
         double available = screen - 40;
-        double s = screen >= LargeScreenWidth ? LargeScale : available < MinDesignWidth ? Math.Max(0.6, available / MinDesignWidth) : 1;
+        double s = FitScale(screen, SystemParameters.PrimaryScreenHeight);
         double designWidth = Math.Min(MaxDesignWidth, Math.Max(MinDesignWidth, available / s));
         scale.ScaleX = scale.ScaleY = s;
         cardsHost.Width = designWidth - 28;

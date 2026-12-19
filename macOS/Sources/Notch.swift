@@ -18,20 +18,35 @@ enum NotchLayout {
     static let minDesignWidth: CGFloat = 1264
     /// Beyond this the clipboard column stops growing
     static let maxDesignWidth: CGFloat = 1480
-    /// Screens at least this wide (15" and 16" laptops, big displays) get slightly larger text
-    static let largeScreenWidth: CGFloat = 1680
-    static let largeScale: CGFloat = 1.1
+    /// How big the panel is drawn for a screen of this width, in points. Between two steps the size changes
+    /// gradually: 13"–14" laptops 100%, 15"–16" laptops about 110%, 17"–19" screens and wider up to 125%.
+    static let scaleSteps: [(width: CGFloat, scale: CGFloat)] = [(1600, 1.0), (1680, 1.1), (1920, 1.25)]
+    /// The open panel never covers more than this part of the screen's height
+    static let maxHeightShare: CGFloat = 0.45
 
-    /// Fits the panel to the space available on any screen, from 13" laptops to large displays.
-    static func fit(available: CGFloat) -> (scale: CGFloat, designWidth: CGFloat) {
-        let scale: CGFloat
-        if available + 40 >= largeScreenWidth { scale = largeScale }
-        else if available < minDesignWidth { scale = max(0.6, available / minDesignWidth) }
-        else { scale = 1 }
+    /// Fits the panel to the screen, from 13" laptops to 19" displays and larger.
+    static func fit(screen: CGSize, notchHeight: CGFloat) -> (scale: CGFloat, designWidth: CGFloat) {
+        let available = screen.width - 40
+        var scale: CGFloat
+        if available < minDesignWidth {
+            scale = available / minDesignWidth   // small screens: shrink so nothing is cut off
+        } else {
+            scale = scaleSteps.last!.scale
+            for (a, b) in zip(scaleSteps, scaleSteps.dropFirst()) where screen.width < b.width {
+                scale = screen.width <= a.width ? a.scale
+                    : a.scale + (b.scale - a.scale) * (screen.width - a.width) / (b.width - a.width)
+                break
+            }
+        }
+        // Short screens (for example 1280 × 720): keep the panel from covering too much
+        scale = min(scale, (screen.height * maxHeightShare - notchHeight) / contentHeight)
+        scale = max(0.6, scale)
         let designWidth = min(maxDesignWidth, max(minDesignWidth, available / scale))
         return (scale, designWidth)
     }
 
+    /// Testing aid: lay the panel out as if the screen were this many points high
+    static var simulatedScreenHeight: CGFloat?
     /// Testing aid: lay the panel out as if the screen were this many points wide
     static var simulatedScreenWidth: CGFloat?
 }
@@ -97,7 +112,9 @@ final class NotchController {
         }
         hotZone = NSRect(x: notch.minX - 6, y: notch.minY, width: notch.width + 12, height: notch.height + 4)
 
-        let fit = NotchLayout.fit(available: (NotchLayout.simulatedScreenWidth ?? f.width) - 40)
+        let fit = NotchLayout.fit(screen: CGSize(width: NotchLayout.simulatedScreenWidth ?? f.width,
+                                                 height: NotchLayout.simulatedScreenHeight ?? f.height),
+                                  notchHeight: notchHeight)
         let shapeWidth = fit.designWidth * fit.scale
         let shapeHeight = notchHeight + NotchLayout.contentHeight * fit.scale
         state.notchHeight = notchHeight

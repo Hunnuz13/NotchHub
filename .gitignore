@@ -9,11 +9,8 @@ out/
 .vs/
 *.user
 
-# Athan recordings are added by each user, not shipped with the code
-macOS/Adhan/
-Windows/Adhan/
+# Athan recordings ship in macOS/Resources/Adhan and Windows/Assets/Adhan only
 *.mp3
-*.m4a
 *.aac
 *.wav
 *.wma

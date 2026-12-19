@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 APP=build/NotchHub.app
 MIN_MACOS=13.0
-VERSION=${VERSION:-1.1.0}
+VERSION=${VERSION:-1.2.0}
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj
@@ -22,8 +22,8 @@ lipo -create build/obj/NotchHub-arm64 build/obj/NotchHub-x86_64 -output "$APP/Co
 rm -rf build/obj
 
 cp "Resources/Icon/AppIcon-${ICON:-dark}.icns" "$APP/Contents/Resources/AppIcon.icns"
-# Optional: Athan recordings placed in ./Adhan (makkah.mp3, madinah.mp3, aqsa.mp3, *_fajr.mp3) are bundled
-if [ -d Adhan ]; then cp -R Adhan "$APP/Contents/Resources/"; fi
+# The built-in Athan recordings (makkah, madinah, aqsa, makkah_fajr)
+cp -R Resources/Adhan "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
