@@ -20,11 +20,11 @@
 
 | Computer | Download | Works on |
 |---|---|---|
-| **Mac** (Apple Silicon and Intel) | [NotchHub-macOS.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-macOS.zip) — or [install with one command](#install), no warning | macOS 13 Ventura or newer |
-| **Windows** (most PCs) | [NotchHub-Windows-x64.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Windows-x64.zip) | Windows 10 (version 1809 or newer) and Windows 11 |
-| **Windows on ARM** (Snapdragon PCs) | [NotchHub-Windows-arm64.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Windows-arm64.zip) | Windows 10 and 11 on ARM |
+| **Mac** (Apple Silicon and Intel) | **[NotchHub-macOS.dmg](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-macOS.dmg)** | macOS 13 Ventura or newer |
+| **Windows** (most PCs) | **[NotchHub-Setup-x64.exe](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Setup-x64.exe)** | Windows 10 (version 1809 or newer) and Windows 11 |
+| **Windows on ARM** (Snapdragon PCs) | **[NotchHub-Setup-arm64.exe](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Setup-arm64.exe)** | Windows 10 and 11 on ARM |
 
-Not sure which Windows file you need? Open **Settings › System › About** and look at **System type**: "x64" means the first Windows file, "ARM-based" means the second.
+Install it like any other app — no Terminal or code needed. Not sure which Windows file you need? Open **Settings › System › About** and look at **System type**: "x64" means the first Windows file, "ARM-based" means the second.
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases) — see what changed in each one in the [version history](#version-history).
 
@@ -59,20 +59,10 @@ The panel fits any screen from 13" to 19" and larger: it scales down slightly on
 
 ### Install
 
-**The easy way (recommended)** — open **Terminal** (in Applications › Utilities), paste this line and press Return:
-
-```
-curl -fsSL https://raw.githubusercontent.com/Hunnuz13/NotchHub/main/install.sh | bash
-```
-
-It downloads the latest NotchHub into your **Applications** folder and opens it — with no "Apple could not verify" message. Run the same line again any time to update. ([See what it does](install.sh).)
-
-**Or download it yourself:**
-
-1. Download **[NotchHub-macOS.zip](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-macOS.zip)**, unzip it, and drag **NotchHub** into your **Applications** folder.
-2. Open it. Because the app is not notarized by Apple, macOS blocks a downloaded copy the first time ("NotchHub.app Not Opened"). Click **Done** — not Move to Trash — then:
-   - Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to NotchHub.
-   - Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/NotchHub.app`
+1. Download **[NotchHub-macOS.dmg](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-macOS.dmg)** and open it.
+2. Drag **NotchHub** onto the **Applications** folder in the window that opens.
+3. Open NotchHub from **Applications** (or Launchpad).
+4. **The first time only**, macOS says *"NotchHub.app" Not Opened*, because the app is not registered with Apple (that costs $99 a year). Click **Done** — not Move to Trash — then open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** next to NotchHub, and confirm. From then on it opens normally.
 
 When NotchHub opens, allow **Location** (for prayer times) and **Notifications** (for prayer reminders).
 
@@ -113,7 +103,7 @@ Open with **menu bar icon › Settings…** or **⌘,**.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
 - **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
-- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, run the [install command](#install) again — or click **Download**, quit NotchHub, unzip it and replace the app in **Applications**.
+- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, click **Download**, quit NotchHub, open the DMG and drag NotchHub to **Applications**, replacing the old one.
 - **General:** **Open at login** starts NotchHub when you log in.
 
 ### If you don't allow access
@@ -136,9 +126,9 @@ Quit NotchHub from the menu bar icon, delete it from **Applications**, and, to r
 
 ### Install
 
-1. Download the zip for your PC (**[x64](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Windows-x64.zip)** for most PCs, **[ARM64](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Windows-arm64.zip)** for Snapdragon PCs).
-2. Unzip it and move **NotchHub.exe** to a folder you'll keep, for example `Documents\NotchHub`. Nothing else needs to be installed.
-3. Open it. Because the app is not signed, Windows SmartScreen may warn you: click **More info › Run anyway**.
+1. Download the installer for your PC: **[NotchHub-Setup-x64.exe](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Setup-x64.exe)** for most PCs, **[NotchHub-Setup-arm64.exe](https://github.com/Hunnuz13/NotchHub/releases/latest/download/NotchHub-Setup-arm64.exe)** for Snapdragon PCs.
+2. Open it. **The first time only**, Windows SmartScreen may say *"Windows protected your PC"*, because the app is not signed with a paid certificate: click **More info › Run anyway**.
+3. Click through the installer — in English or Arabic, no administrator password needed. You can choose to start NotchHub with Windows and add a desktop shortcut. NotchHub opens when it finishes, and it is in the **Start menu**.
 4. Allow location when Windows asks. On Windows 11, also check that **Settings › Privacy & security › Location › Let desktop apps access your location** is on.
 
 NotchHub lives in the **system tray**, at the bottom-right next to the clock. If you don't see it, click the **˄** arrow there. Its icon is light on a light taskbar and dark on a dark one.
@@ -181,7 +171,7 @@ Open with **right-click on the tray icon › Settings…**.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
 - **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
-- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, click **Download** (the right file for your PC is picked for you), quit NotchHub, unzip it and replace your old **NotchHub.exe**.
+- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, click **Download** (the right installer for your PC is picked for you) and open it; it closes NotchHub and installs the new version over the old one.
 - **General:** **Start NotchHub when Windows starts**.
 
 ### If you don't allow access
@@ -197,7 +187,7 @@ Open with **right-click on the tray icon › Settings…**.
 
 ### Uninstall
 
-Turn off **Start NotchHub when Windows starts** in Settings, quit from the tray icon, delete **NotchHub.exe**, and, to remove your settings and clipboard history too, delete the `%APPDATA%\NotchHub` folder and `%LOCALAPPDATA%\NotchHub` (the Athan copies).
+Open **Settings › Apps › Installed apps**, find **NotchHub**, and click **Uninstall**. To remove your settings and clipboard history too, delete the `%APPDATA%\NotchHub` folder. (If you used the old zip version, just delete **NotchHub.exe**.)
 
 ---
 
@@ -216,6 +206,10 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 ## Version history
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
+
+### 1.2.1 — 19 December 2026
+- **Install like any other app.** Mac: a **NotchHub-macOS.dmg** — open it and drag NotchHub to Applications. Windows: a **NotchHub-Setup** installer (English or Arabic) that adds NotchHub to the Start menu, can start it with Windows, and adds an uninstaller in Settings › Apps. No administrator password needed.
+- **Check for Updates** downloads the DMG or the installer for your PC.
 
 ### 1.2.0 — 19 December 2026
 - **The Athan is built in.** The Makkah (Sheikh Ali Ahmed Mulla), Madinah (Sheikh Abdulrahman Khashoggi) and Al-Aqsa (Sheikh Naji Qazzaz) recordings come with the app, plus a separate Makkah Fajr Athan. Settings has a **Listen** button instead of choosing files.
@@ -261,6 +255,6 @@ macOS/      Swift + SwiftUI app        →  ./macOS/build.sh   (needs Xcode or t
 Windows/    C# + WPF app (.NET 10)     →  dotnet publish Windows/NotchHub.csproj -c Release -r win-x64
 ```
 
-- **Mac:** `./macOS/build.sh` builds `macOS/build/NotchHub.app`; add `--zip` for a release zip.
-- **Windows:** needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). Use `-r win-arm64` for ARM PCs. It can also be built on a Mac or Linux.
+- **Mac:** `./macOS/build.sh` builds `macOS/build/NotchHub.app`; add `--dmg` for the DMG (and `--zip` for a zip).
+- **Windows:** needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). Use `-r win-arm64` for ARM PCs. It can also be built on a Mac or Linux. The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php) from `Windows/installer/NotchHub.iss` (on Windows).
 - **Releases:** pushing a version tag such as `v1.0.1` makes GitHub build both apps and publish them on the Releases page (see `.github/workflows/release.yml`).

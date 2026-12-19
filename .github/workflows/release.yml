@@ -17,14 +17,16 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Build the app (Apple Silicon + Intel, macOS 13 or newer)
+      - name: Build the app and its DMG (Apple Silicon + Intel, macOS 13 or newer)
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
-          ./macOS/build.sh --zip
+          ./macOS/build.sh --zip --dmg
       - uses: actions/upload-artifact@v7
         with:
           name: NotchHub-macOS
-          path: dist/NotchHub-macOS.zip
+          path: |
+            dist/NotchHub-macOS.zip
+            dist/NotchHub-macOS.dmg
 
   windows:
     runs-on: windows-latest
@@ -36,17 +38,31 @@ jobs:
       - name: Build NotchHub.exe for x64 and ARM64 (Windows 10 and 11)
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.2.0" }
+          $version = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.2.1" }
           New-Item -ItemType Directory -Force dist | Out-Null
           foreach ($rid in "win-x64", "win-arm64") {
             dotnet publish Windows/NotchHub.csproj -c Release -r $rid -o "out/$rid" -p:Version=$version
             $arch = $rid.Replace("win-", "")
             Compress-Archive -Path "out/$rid/NotchHub.exe" -DestinationPath "dist/NotchHub-Windows-$arch.zip" -Force
           }
+      - name: Build the installers (NotchHub-Setup-x64.exe, NotchHub-Setup-arm64.exe)
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.2.1" }
+          function Find-Iscc { Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          $iscc = Find-Iscc
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = Find-Iscc }
+          if (-not $iscc) { throw "Inno Setup could not be installed" }
+          foreach ($arch in "x64", "arm64") {
+            & $iscc.FullName "/DAppVersion=$version" "/DArch=$arch" "Windows\installer\NotchHub.iss"
+            if ($LASTEXITCODE -ne 0) { throw "The $arch installer failed to build" }
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: NotchHub-Windows
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.exe
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -59,5 +75,8 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v3
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/*.dmg
+            dist/*.exe
           generate_release_notes: true

@@ -278,7 +278,7 @@ private let arabicStrings: [String: String] = [
     "What's New": "ما الجديد",
     "Could not check for updates. Check your internet connection and try again.": "تعذّر التحقق من وجود تحديثات. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.",
     "Updates come from NotchHub's GitHub page.": "تأتي التحديثات من صفحة NotchHub على GitHub.",
-    "Quit NotchHub, unzip the download and move NotchHub to your Applications folder, replacing the old one.": "أغلق NotchHub، ثم فكّ ضغط الملف وانقل NotchHub إلى مجلد التطبيقات بدلًا من النسخة القديمة.",
+    "Quit NotchHub, open the download and drag NotchHub to Applications, replacing the old one.": "أغلق NotchHub، ثم افتح الملف الذي نزّلته واسحب NotchHub إلى مجلد التطبيقات بدلًا من النسخة القديمة.",
     "Searching…": "جارٍ البحث…",
     "Found: {0}": "تم العثور: {0}",
     "City not found. Try \"City, Country\".": "لم يتم العثور على المدينة. جرّب «المدينة، الدولة».",

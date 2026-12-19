@@ -12,7 +12,8 @@ final class UpdateChecker: ObservableObject {
     @Published private(set) var state: State = .idle
 
     static let repository = "Hunnuz13/NotchHub"
-    static let assetName = "NotchHub-macOS.zip"
+    /// The download to offer, the first one the release has
+    static let assetNames = ["NotchHub-macOS.dmg", "NotchHub-macOS.zip"]
     static var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
@@ -39,8 +40,10 @@ final class UpdateChecker: ObservableObject {
         let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         guard isNewer(latest, than: currentVersion) else { return .upToDate }
         let assets = json["assets"] as? [[String: Any]] ?? []
-        let download = assets.first { $0["name"] as? String == assetName }
-            .flatMap { ($0["browser_download_url"] as? String).flatMap(URL.init(string:)) } ?? page
+        let download = assetNames.lazy.compactMap { name in
+            assets.first { $0["name"] as? String == name }
+                .flatMap { ($0["browser_download_url"] as? String).flatMap(URL.init(string:)) }
+        }.first ?? page
         return .available(version: latest, download: download, page: page)
     }
 

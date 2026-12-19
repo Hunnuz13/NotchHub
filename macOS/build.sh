@@ -2,12 +2,13 @@
 # Builds NotchHub.app into macOS/build — one app for Apple Silicon and Intel Macs, macOS 13 Ventura or newer.
 #   ./build.sh          build the app
 #   ./build.sh --zip    also make dist/NotchHub-macOS.zip for a release
+#   ./build.sh --dmg    also make dist/NotchHub-macOS.dmg (drag NotchHub to Applications)
 #   ICON=light ./build.sh   use the light app icon (dark is the default)
 set -e
 cd "$(dirname "$0")"
 APP=build/NotchHub.app
 MIN_MACOS=13.0
-VERSION=${VERSION:-1.2.0}
+VERSION=${VERSION:-1.2.1}
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj
@@ -49,9 +50,20 @@ PLIST
 codesign --force --sign - "$APP"
 echo "Built $PWD/$APP"
 
-if [[ "$1" == "--zip" ]]; then
+if [[ " $* " == *" --zip "* ]]; then
   mkdir -p ../dist
   rm -f ../dist/NotchHub-macOS.zip
   ditto -c -k --keepParent "$APP" ../dist/NotchHub-macOS.zip
   echo "Packed $(cd ..; pwd)/dist/NotchHub-macOS.zip"
+fi
+
+if [[ " $* " == *" --dmg "* ]]; then
+  mkdir -p ../dist
+  rm -f ../dist/NotchHub-macOS.dmg
+  STAGE=$(mktemp -d)
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -volname "NotchHub" -srcfolder "$STAGE" -ov -format UDZO ../dist/NotchHub-macOS.dmg >/dev/null
+  rm -rf "$STAGE"
+  echo "Packed $(cd ..; pwd)/dist/NotchHub-macOS.dmg"
 fi

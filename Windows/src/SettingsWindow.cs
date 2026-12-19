@@ -233,7 +233,7 @@ public sealed class SettingsWindow : Window
                     Orientation = Orientation.Horizontal,
                     Children = { download, Btn(L("What's New"), () => LocationService.OpenUri(u.PageUrl)) },
                 });
-                rows.Add(Note(L("Quit NotchHub, unzip the download and replace your old NotchHub.exe with the new one.")));
+                rows.Add(Note(L("Open the downloaded setup to install the new version; it closes NotchHub for you.")));
                 break;
         }
         return rows.ToArray();

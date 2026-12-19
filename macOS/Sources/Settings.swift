@@ -379,7 +379,7 @@ struct SettingsView: View {
                         .buttonStyle(.borderedProminent)
                     Button(L("What's New")) { NSWorkspace.shared.open(page) }
                 }
-                Text(L("Quit NotchHub, unzip the download and move NotchHub to your Applications folder, replacing the old one."))
+                Text(L("Quit NotchHub, open the download and drag NotchHub to Applications, replacing the old one."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

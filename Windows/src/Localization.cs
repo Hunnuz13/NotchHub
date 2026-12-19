@@ -248,7 +248,7 @@ public static class Lang
         ["What's New"] = "ما الجديد",
         ["Could not check for updates. Check your internet connection and try again."] = "تعذّر التحقق من وجود تحديثات. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.",
         ["Updates come from NotchHub's GitHub page."] = "تأتي التحديثات من صفحة NotchHub على GitHub.",
-        ["Quit NotchHub, unzip the download and replace your old NotchHub.exe with the new one."] = "أغلق NotchHub، ثم فكّ ضغط الملف واستبدل NotchHub.exe القديم بالجديد.",
+        ["Open the downloaded setup to install the new version; it closes NotchHub for you."] = "افتح ملف الإعداد الذي نزّلته لتثبيت الإصدار الجديد؛ سيُغلق NotchHub تلقائيًا.",
         ["Searching…"] = "جارٍ البحث…",
         ["Found: {0}"] = "تم العثور: {0}",
         ["City not found. Try \"City, Country\"."] = "لم يتم العثور على المدينة. جرّب «المدينة، الدولة».",

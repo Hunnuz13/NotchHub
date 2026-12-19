@@ -41,9 +41,15 @@ public sealed class UpdateChecker
         }
     }
 
-    /// The download for this PC: the ARM64 build on ARM PCs, otherwise x64.
-    static string AssetName =>
-        RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "NotchHub-Windows-arm64.zip" : "NotchHub-Windows-x64.zip";
+    /// The downloads to offer for this PC, the installer first: ARM64 on ARM PCs, otherwise x64.
+    static string[] AssetNames
+    {
+        get
+        {
+            var arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+            return new[] { $"NotchHub-Setup-{arch}.exe", $"NotchHub-Windows-{arch}.zip" };
+        }
+    }
 
     public async void Check()
     {
@@ -60,9 +66,16 @@ public sealed class UpdateChecker
             PageUrl = root.GetProperty("html_url").GetString() ?? "";
             DownloadUrl = PageUrl;
             if (root.TryGetProperty("assets", out var assets))
-                foreach (var a in assets.EnumerateArray())
-                    if (a.GetProperty("name").GetString() == AssetName)
-                        DownloadUrl = a.GetProperty("browser_download_url").GetString() ?? PageUrl;
+            {
+                var list = assets.EnumerateArray().ToList();
+                foreach (var name in AssetNames)
+                {
+                    var match = list.FirstOrDefault(a => a.GetProperty("name").GetString() == name);
+                    if (match.ValueKind == JsonValueKind.Undefined) continue;
+                    DownloadUrl = match.GetProperty("browser_download_url").GetString() ?? PageUrl;
+                    break;
+                }
+            }
             LatestVersion = latest;
             Set(Status.Available);
         }
