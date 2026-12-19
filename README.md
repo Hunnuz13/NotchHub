@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="#-mac-guide">Mac guide</a> &nbsp;·&nbsp; <a href="#-windows-guide">Windows guide</a>
+  <a href="#-mac-guide">Mac guide</a> &nbsp;·&nbsp; <a href="#-windows-guide">Windows guide</a> &nbsp;·&nbsp; <a href="#version-history">Version history</a>
 </p>
 
 ## Download
@@ -26,7 +26,7 @@
 
 Not sure which Windows file you need? Open **Settings › System › About** and look at **System type**: "x64" means the first Windows file, "ARM-based" means the second.
 
-All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases).
+All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases) — see what changed in each one in the [version history](#version-history).
 
 ## What's in the panel
 
@@ -201,6 +201,36 @@ The three Athan voices are built into NotchHub — there is nothing to download 
 | **Al-Aqsa** — المسجد الأقصى | Sheikh Naji Qazzaz |
 
 The recordings come from the [Azaan of World Mosques](https://archive.org/details/azaan-of-world-mosques-english) collection on the Internet Archive, which is marked as public domain. They were trimmed, set to the same loudness and saved as AAC (`macOS/Resources/Adhan`, `Windows/Assets/Adhan`).
+
+## Version history
+
+All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
+
+### 1.2.0 — 19 December 2026
+- **The Athan is built in.** The Makkah (Sheikh Ali Ahmed Mulla), Madinah (Sheikh Abdulrahman Khashoggi) and Al-Aqsa (Sheikh Naji Qazzaz) recordings come with the app, plus a separate Makkah Fajr Athan. Settings has a **Listen** button instead of choosing files.
+- **City search works.** On Mac you can paste a city name (⌘V) and the search box is full width. On Windows, Arabic city names, the Arabic comma ("القاهرة، مصر") and the main city of a name (Mecca in Saudi Arabia, not the town in the USA) now work.
+- **13" to 19" screens.** The panel grows gradually with the screen: about 110% on 15"–16" laptops, up to 125% on 17"–19" Full HD screens, and never more than about 45% of the screen's height.
+- **Check for Updates** in **Settings › Updates**, in English and Arabic.
+
+### 1.1.0 — 19 December 2026
+- **English and العربية** on Mac and Windows: **Settings › Appearance › Language** — Match System, English or العربية. Match System uses Arabic when your computer is in Arabic, and English for any other language.
+- In Arabic, everything is laid out right to left with 0–9 digits, and the menus, notifications and city names follow the language.
+
+### 1.0.2 — 19 December 2026
+- Removed the **Keep Panel Open** option on Mac and Windows.
+
+### 1.0.1 — 19 December 2026
+- Windows gets the light app icon too: the tray icon and windows follow light or dark mode.
+- This page shows both icons and has separate Mac and Windows guides.
+
+### 1.0.0 — 19 December 2026
+The first release, for Mac and for Windows 10 and 11:
+- **CPU & RAM:** usage and temperature.
+- **Battery:** time left, last charged, charge left out of the full charge, health, cycle count and temperature.
+- **Time & Date:** a clock and a month calendar you can switch between Milady and Hijri; click any day to see it and its prayer times, with a button back to today.
+- **Prayer Times:** 14 calculation methods, and Athan, Notify or Off for each prayer (including Sunrise), with reminders before each prayer.
+- **Clipboard** history with pinning.
+- Works when location or notifications are not allowed, and fits screens from 13" to 17".
 
 ## Privacy
 
