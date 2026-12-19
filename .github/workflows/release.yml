@@ -16,12 +16,12 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build the app (Apple Silicon + Intel, macOS 13 or newer)
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
           ./macOS/build.sh --zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: NotchHub-macOS
           path: dist/NotchHub-macOS.zip
@@ -29,8 +29,8 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
       - name: Build NotchHub.exe for x64 and ARM64 (Windows 10 and 11)
@@ -43,7 +43,7 @@ jobs:
             $arch = $rid.Replace("win-", "")
             Compress-Archive -Path "out/$rid/NotchHub.exe" -DestinationPath "dist/NotchHub-Windows-$arch.zip" -Force
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: NotchHub-Windows
           path: dist/*.zip
@@ -53,11 +53,11 @@ jobs:
     needs: [macos, windows]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/*.zip
           generate_release_notes: true
