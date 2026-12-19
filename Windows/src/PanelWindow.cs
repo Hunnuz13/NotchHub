@@ -40,8 +40,6 @@ public sealed class PanelWindow : Window
     DateTime? hoverStart, leaveStart, flashUntil;
     static int openMenus;
 
-    public bool PinnedOpen { get; private set; }
-    public event Action? PinnedChanged;
 
     public PanelWindow()
     {
@@ -153,7 +151,7 @@ public sealed class PanelWindow : Window
             else hoverStart = null;
             return;
         }
-        if (PinnedOpen || openMenus > 0 || Mouse.Captured != null) { leaveStart = null; return; }
+        if (openMenus > 0 || Mouse.Captured != null) { leaveStart = null; return; }
         if (flashUntil is DateTime f) { if (now < f) return; flashUntil = null; }
 
         bool inside = x >= Left + ShadowMargin - 8 && x <= Left + Width - ShadowMargin + 8 && y <= Top + Height - ShadowMargin + 8;
@@ -199,13 +197,6 @@ public sealed class PanelWindow : Window
     {
         flashUntil = DateTime.Now + duration;
         Expand();
-    }
-
-    public void SetPinnedOpen(bool on)
-    {
-        PinnedOpen = on;
-        if (on) Expand(); else Collapse();
-        PinnedChanged?.Invoke();
     }
 
     /// Keeps the panel open while one of its menus is showing.

@@ -21,7 +21,7 @@ public static class Program
 public sealed class App : Application
 {
     Forms.NotifyIcon? tray;
-    Forms.ToolStripMenuItem? keepOpenItem, stopAthanItem;
+    Forms.ToolStripMenuItem? stopAthanItem;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -70,9 +70,7 @@ public sealed class App : Application
     {
         var menu = new Forms.ContextMenuStrip();
         stopAthanItem = new Forms.ToolStripMenuItem("Stop Athan", null, (_, _) => AthanPlayer.Shared.Stop()) { Visible = false };
-        keepOpenItem = new Forms.ToolStripMenuItem("Keep Panel Open", null, (_, _) => panel.SetPinnedOpen(!panel.PinnedOpen));
         menu.Items.Add(stopAthanItem);
-        menu.Items.Add(keepOpenItem);
         menu.Items.Add(new Forms.ToolStripMenuItem("Settings…", null, (_, _) => SettingsWindow.ShowWindow()));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(new Forms.ToolStripMenuItem("Quit NotchHub", null, (_, _) => Quit()));
@@ -84,8 +82,8 @@ public sealed class App : Application
             ContextMenuStrip = menu,
             Visible = true,
         };
-        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) panel.SetPinnedOpen(!panel.PinnedOpen); };
-        panel.PinnedChanged += () => keepOpenItem.Checked = panel.PinnedOpen;
+        // A left click opens the panel; it closes again once the pointer is away from it
+        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) panel.Flash(TimeSpan.FromSeconds(4)); };
         AthanPlayer.Shared.Changed += () =>
         {
             stopAthanItem.Visible = AthanPlayer.Shared.IsPlaying;

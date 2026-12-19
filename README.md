@@ -69,14 +69,12 @@ NotchHub lives in the **menu bar** at the top of the screen; it has no Dock icon
 
 - Move the pointer **onto the notch** (on Macs without a notch, to the **top-center edge** of the screen). The panel drops down.
 - Move the pointer away and it closes.
-- To keep it open, click the **NotchHub icon in the menu bar** and choose **Keep Panel Open**. Choose it again to let it close.
 
 ### The menu bar icon
 
 | Item | What it does |
 |---|---|
 | **Stop Athan** | Shown only while the Athan is playing |
-| **Keep Panel Open** | Keeps the panel open until you turn this off |
 | **Settings…** (⌘,) | Opens Settings |
 | **Quit NotchHub** (⌘Q) | Closes the app |
 
@@ -134,17 +132,16 @@ NotchHub lives in the **system tray**, at the bottom-right next to the clock. If
 ### Open the panel
 
 - Move the pointer to the **top-center edge** of the screen. The panel drops down.
+- Or **click the tray icon**.
 - Move the pointer away and it closes.
-- To keep it open, **click the tray icon**. Click it again to let it close.
 
 ### The tray icon
 
-Left-click opens or closes the panel. Right-click shows:
+Left-click opens the panel. Right-click shows:
 
 | Item | What it does |
 |---|---|
 | **Stop Athan** | Shown only while the Athan is playing |
-| **Keep Panel Open** | Keeps the panel open until you turn this off |
 | **Settings…** | Opens Settings |
 | **Quit NotchHub** | Closes the app |
 

@@ -157,7 +157,7 @@ public sealed class SettingsWindow : Window
         // General
         Section("General",
             Check("Start NotchHub when Windows starts", AppSettings.StartWithWindows, v => AppSettings.StartWithWindows = v),
-            Note("Move the pointer to the top-center edge of the screen to open the panel, or click the tray icon."),
+            Note("Move the pointer to the top-center edge of the screen, or click the tray icon, to open the panel."),
             Btn("Quit NotchHub", () => Application.Current.Shutdown()));
 
         Dispatcher.BeginInvoke(() => (Content as ScrollViewer)?.ScrollToVerticalOffset(scroll));

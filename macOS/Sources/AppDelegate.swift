@@ -5,7 +5,6 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notch: NotchController!
     private var statusItem: NSStatusItem!
-    private var keepOpenItem: NSMenuItem!
     private var stopAthanItem: NSMenuItem!
     private var stopAthanSeparator: NSMenuItem!
     private var athanWatch: AnyCancellable?
@@ -22,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemMonitor.shared.startPowerWatch()
         PrayerReminder.shared.start()
         setupStatusItem()
-        if CommandLine.arguments.contains("--show") { toggleKeepOpen() }
+        if CommandLine.arguments.contains("--show") { notch.setPinnedOpen(true) }   // testing aid
         // Testing aids: open Settings, or show a sample reminder inside the notch
         if CommandLine.arguments.contains("--settings") {
             SettingsWindowController.show()
@@ -65,9 +64,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         stopAthanSeparator = .separator()
         menu.addItem(stopAthanItem)
         menu.addItem(stopAthanSeparator)
-        keepOpenItem = NSMenuItem(title: "Keep Panel Open", action: #selector(toggleKeepOpen), keyEquivalent: "")
-        keepOpenItem.target = self
-        menu.addItem(keepOpenItem)
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
@@ -90,10 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AthanPlayer.shared.stop()
     }
 
-    @objc private func toggleKeepOpen() {
-        notch.setPinnedOpen(!notch.pinnedOpen)
-        keepOpenItem.state = notch.pinnedOpen ? .on : .off
-    }
 
     @objc private func openSettings() {
         SettingsWindowController.show()
