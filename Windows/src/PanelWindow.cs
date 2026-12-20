@@ -10,7 +10,9 @@ using System.Windows.Threading;
 
 namespace NotchHub;
 
-/// The panel that drops down from the top-center of the screen when the pointer touches the top edge there.
+/// The panel that drops down from the top-center of a screen when the pointer touches the top edge there.
+/// With several screens, each one has its own hot zone: the panel opens on the screen the pointer is on,
+/// and closes as soon as the pointer leaves it or moves to another screen.
 public sealed class PanelWindow : Window
 {
     public static PanelWindow? Instance { get; private set; }
@@ -43,6 +45,11 @@ public sealed class PanelWindow : Window
 
     bool expanded;
     DateTime? hoverStart, leaveStart, flashUntil;
+    /// The screen the pointer is resting on while it waits to open the panel
+    IntPtr hoverDisplay;
+    /// The screen the panel is on, and the panel's visible area there, in physical pixels
+    Native.Display? display;
+    Native.RECT visible;
     static int openMenus;
 
 
@@ -85,7 +92,6 @@ public sealed class PanelWindow : Window
         cardsHost.FlowDirection = Lang.Direction;
         cardsHost.Language = System.Windows.Markup.XmlLanguage.GetLanguage(Lang.IsArabic ? "ar-EG" : "en-US");
         ApplyTheme();
-        Layout();
 
         SourceInitialized += (_, _) =>
         {
@@ -94,7 +100,12 @@ public sealed class PanelWindow : Window
             long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
             Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE));
         };
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(Layout);
+        new WindowInteropHelper(this).EnsureHandle();
+        // A screen was plugged in, unplugged, moved or rescaled: lay the open panel out again where the pointer is
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (expanded && Native.GetCursorPos(out var p)) PlaceOn(Native.DisplayAt(p));
+        });
 
         hover.Tick += (_, _) => TrackPointer();
         hover.Start();
@@ -153,45 +164,68 @@ public sealed class PanelWindow : Window
         return Math.Max(0.6, s);
     }
 
-    void Layout()
+    /// Puts the panel at the top-center of this screen, sized for it (13" laptops to 19" monitors and larger).
+    void PlaceOn(Native.Display d)
     {
-        double screen = SystemParameters.PrimaryScreenWidth;
+        display = d;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var b = d.Bounds;
+        const uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE;
+        // Move onto that screen first, so the panel takes on its scaling before it is sized
+        Native.SetWindowPos(hwnd, IntPtr.Zero, b.Left, b.Top, 64, 64, flags);
+
+        double dpi = d.Scale;
+        double screen = d.Width / dpi;
         double available = screen - 40;
-        double s = FitScale(screen, SystemParameters.PrimaryScreenHeight);
+        double s = FitScale(screen, d.Height / dpi);
         double designWidth = Math.Min(MaxDesignWidth, Math.Max(MinDesignWidth, available / s));
         scale.ScaleX = scale.ScaleY = s;
         cardsHost.Width = designWidth - 28;
         cardsHost.Height = ContentHeight - TopInset - 14;
         Width = designWidth * s + ShadowMargin * 2;
         Height = ContentHeight * s + ShadowMargin;
-        Left = (screen - Width) / 2;
-        Top = 0;
+
+        int w = (int)Math.Round(Width * dpi), h = (int)Math.Round(Height * dpi);
+        int left = b.Left + (d.Width - w) / 2;
+        Native.SetWindowPos(hwnd, IntPtr.Zero, left, b.Top, w, h, flags);
+        int margin = (int)Math.Round(ShadowMargin * dpi);
+        visible = new Native.RECT { Left = left + margin, Top = b.Top, Right = left + w - margin, Bottom = b.Top + h - margin };
     }
 
-    /// Opens the panel when the pointer rests at the top-center edge, and closes it once the pointer leaves.
+    /// Opens the panel when the pointer rests at the top-center edge of a screen, and closes it once the pointer
+    /// leaves the panel or goes to another screen.
     void TrackPointer()
     {
         if (!Native.GetCursorPos(out var p)) return;
-        double dpi = Native.GetDpiForSystem() / 96.0;
-        double x = p.X / dpi, y = p.Y / dpi;
-        double screen = SystemParameters.PrimaryScreenWidth;
         var now = DateTime.Now;
+        var here = Native.DisplayAt(p);
 
         if (!expanded)
         {
-            bool inHotZone = y <= 2 && Math.Abs(x - screen / 2) <= HotZoneWidth / 2;
-            if (inHotZone)
+            var b = here.Bounds;
+            int center = (b.Left + b.Right) / 2;
+            bool inHotZone = p.Y - b.Top <= 2 * here.Scale && Math.Abs(p.X - center) <= HotZoneWidth / 2 * here.Scale;
+            if (inHotZone && hoverDisplay == here.Handle)
             {
-                hoverStart ??= now;
-                if (now - hoverStart > TimeSpan.FromMilliseconds(120)) Expand();
+                if (now - hoverStart > TimeSpan.FromMilliseconds(120)) Expand(here);
             }
-            else hoverStart = null;
+            else if (inHotZone) { hoverStart = now; hoverDisplay = here.Handle; }
+            else { hoverStart = null; hoverDisplay = IntPtr.Zero; }
             return;
         }
+        if (display is not { } current || !Native.DisplayExists(current)) { Collapse(); return; }
+        bool sameScreen = here.Handle == current.Handle;
+        if (flashUntil is DateTime f)
+        {
+            // A reminder stays open for a while, and follows the pointer to the screen in use
+            if (now < f) { if (!sameScreen) PlaceOn(here); return; }
+            flashUntil = null;
+        }
         if (openMenus > 0 || Mouse.Captured != null) { leaveStart = null; return; }
-        if (flashUntil is DateTime f) { if (now < f) return; flashUntil = null; }
+        if (!sameScreen) { Collapse(); return; }
 
-        bool inside = x >= Left + ShadowMargin - 8 && x <= Left + Width - ShadowMargin + 8 && y <= Top + Height - ShadowMargin + 8;
+        int pad = (int)Math.Round(8 * current.Scale);
+        bool inside = p.X >= visible.Left - pad && p.X <= visible.Right + pad && p.Y >= visible.Top - pad && p.Y <= visible.Bottom + pad;
         if (inside) leaveStart = null;
         else
         {
@@ -200,16 +234,20 @@ public sealed class PanelWindow : Window
         }
     }
 
-    void Expand()
+    void Expand(Native.Display on)
     {
         hoverStart = leaveStart = null;
+        hoverDisplay = IntPtr.Zero;
         if (expanded) return;
         expanded = true;
-        Layout();
         SystemMonitor.Shared.Start();
         LocationService.Shared.Start();
         RefreshAll();
+        // Shown see-through first, so moving it to another screen (and that screen's scaling) is never seen
+        root.BeginAnimation(OpacityProperty, null);
+        root.Opacity = 0;
         Show();
+        PlaceOn(on);
         second.Start();
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
@@ -233,7 +271,7 @@ public sealed class PanelWindow : Window
     public void Flash(TimeSpan duration)
     {
         flashUntil = DateTime.Now + duration;
-        Expand();
+        if (Native.GetCursorPos(out var p)) Expand(Native.DisplayAt(p));
     }
 
     /// Keeps the panel open while one of its menus is showing.

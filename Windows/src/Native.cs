@@ -30,7 +30,14 @@ internal static class Native
         public int BatteryLifeTime, BatteryFullLifeTime;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
     [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
     [DllImport("user32.dll")] public static extern bool AddClipboardFormatListener(IntPtr hwnd);
@@ -45,4 +52,30 @@ internal static class Native
     public const int WS_EX_TOOLWINDOW = 0x80;
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int WM_CLIPBOARDUPDATE = 0x031D;
+    public const uint MONITOR_DEFAULTTONULL = 0, MONITOR_DEFAULTTONEAREST = 2;
+    public const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
+
+    /// A display: its area in physical pixels and its scaling (1.0 = 100%, 1.5 = 150% …).
+    public readonly record struct Display(IntPtr Handle, RECT Bounds, double Scale)
+    {
+        public int Width => Bounds.Right - Bounds.Left;
+        public int Height => Bounds.Bottom - Bounds.Top;
+    }
+
+    /// The display the point is on (physical pixels), or the nearest one.
+    public static Display DisplayAt(POINT p)
+    {
+        var h = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        GetMonitorInfo(h, ref info);
+        double scale = GetDpiForMonitor(h, 0, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : GetDpiForSystem() / 96.0;
+        return new Display(h, info.rcMonitor, scale);
+    }
+
+    /// False once the display has been unplugged or turned off.
+    public static bool DisplayExists(Display m)
+    {
+        var center = new POINT { X = (m.Bounds.Left + m.Bounds.Right) / 2, Y = (m.Bounds.Top + m.Bounds.Bottom) / 2 };
+        return MonitorFromPoint(center, MONITOR_DEFAULTTONULL) == m.Handle;
+    }
 }

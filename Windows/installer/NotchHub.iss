@@ -1,11 +1,11 @@
 ﻿; NotchHub for Windows 10 and 11 — the installer (Inno Setup).
 ; The release workflow builds it for each processor:
-;   ISCC.exe /DAppVersion=1.2.1 /DArch=x64 Windows\installer\NotchHub.iss
+;   ISCC.exe /DAppVersion=1.2.2 /DArch=x64 Windows\installer\NotchHub.iss
 ; It installs for the current user (no administrator password), adds NotchHub to the Start menu,
 ; can start it with Windows, and adds an uninstaller to Settings › Apps.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.1"
+  #define AppVersion "1.2.2"
 #endif
 #ifndef Arch
   #define Arch "x64"

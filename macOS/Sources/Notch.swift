@@ -60,13 +60,18 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// With several displays, each one has its own hot zone at the top center: the panel opens on the display the
+/// pointer is on, and closes as soon as the pointer leaves it or moves to another display.
 final class NotchController {
     let state = NotchState()
     private(set) var pinnedOpen = false
     private let panel: NotchPanel
     private var timer: Timer?
-    private var hotZone = NSRect.zero
+    /// The display the panel is laid out on
+    private var currentScreenID: CGDirectDisplayID?
     private var hoverStart: Date?
+    /// The display the pointer is resting on while it waits to open the panel
+    private var hoverScreenID: CGDirectDisplayID?
     private var leaveStart: Date?
     /// While set, the panel stays open even without the pointer (a reminder is showing)
     private var flashUntil: Date?
@@ -82,11 +87,12 @@ final class NotchController {
         panel.ignoresMouseEvents = true
         panel.isMovable = false
         panel.contentView = FirstMouseHostingView(rootView: NotchRootView(state: state))
-        layout()
+        if let screen = targetScreen() { layout(on: screen) }
         panel.orderFrontRegardless()
 
+        // A display was connected, disconnected, moved or rescaled: lay the panel out again
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                               object: nil, queue: .main) { [weak self] _ in self?.layout() }
+                                               object: nil, queue: .main) { [weak self] _ in self?.screensChanged() }
         NotificationCenter.default.addObserver(forName: .notchHubFlash, object: nil, queue: .main) { [weak self] _ in
             self?.flash(seconds: 12)
         }
@@ -99,19 +105,49 @@ final class NotchController {
         NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
-    private func layout() {
-        guard let screen = targetScreen() else { return }
-        let f = screen.frame
-        let hasNotch = screen.safeAreaInsets.top > 0
-        let notchHeight = hasNotch ? screen.safeAreaInsets.top : max(24, f.maxY - screen.visibleFrame.maxY)
+    private static func displayID(_ screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
 
+    /// The display under the pointer. The pointer at the very top edge counts as on that display.
+    private func screenUnder(_ p: NSPoint) -> NSScreen? {
+        NSScreen.screens.first { $0.frame.contains(p) }
+            ?? NSScreen.screens.first { NSRect(x: $0.frame.minX, y: $0.frame.minY, width: $0.frame.width, height: $0.frame.height + 1).contains(p) }
+    }
+
+    private static func notchHeight(of screen: NSScreen) -> CGFloat {
+        screen.safeAreaInsets.top > 0 ? screen.safeAreaInsets.top : max(24, screen.frame.maxY - screen.visibleFrame.maxY)
+    }
+
+    /// The area at the top center of a display (the notch, where there is one) that opens the panel
+    private func hotZone(of screen: NSScreen) -> NSRect {
+        let f = screen.frame
+        let notchHeight = Self.notchHeight(of: screen)
         var notch = NSRect(x: f.midX - 100, y: f.maxY - 6, width: 200, height: 6)
-        if hasNotch, var l = screen.auxiliaryTopLeftArea, var r = screen.auxiliaryTopRightArea {
+        if screen.safeAreaInsets.top > 0, var l = screen.auxiliaryTopLeftArea, var r = screen.auxiliaryTopRightArea {
             if !f.contains(NSPoint(x: l.midX, y: l.midY)) { l = l.offsetBy(dx: f.minX, dy: f.minY); r = r.offsetBy(dx: f.minX, dy: f.minY) }
             notch = NSRect(x: l.maxX, y: f.maxY - notchHeight, width: r.minX - l.maxX, height: notchHeight)
         }
-        hotZone = NSRect(x: notch.minX - 6, y: notch.minY, width: notch.width + 12, height: notch.height + 4)
+        let zone = NSRect(x: notch.minX - 6, y: notch.minY, width: notch.width + 12, height: notch.height + 4)
+        // Never reaches into a display placed above this one
+        return zone.intersection(NSRect(x: f.minX, y: f.minY, width: f.width, height: f.height + 1))
+    }
 
+    private func screensChanged() {
+        let screens = NSScreen.screens
+        if let id = currentScreenID, let same = screens.first(where: { Self.displayID($0) == id }) {
+            layout(on: same)
+        } else {
+            // The display the panel was on is gone
+            if state.expanded && !pinnedOpen { collapse() }
+            if let screen = screenUnder(NSEvent.mouseLocation) ?? targetScreen() { layout(on: screen) }
+        }
+    }
+
+    private func layout(on screen: NSScreen) {
+        currentScreenID = Self.displayID(screen)
+        let f = screen.frame
+        let notchHeight = Self.notchHeight(of: screen)
         let fit = NotchLayout.fit(screen: CGSize(width: NotchLayout.simulatedScreenWidth ?? f.width,
                                                  height: NotchLayout.simulatedScreenHeight ?? f.height),
                                   notchHeight: notchHeight)
@@ -129,16 +165,30 @@ final class NotchController {
         let p = NSEvent.mouseLocation
         let now = Date()
         if !state.expanded {
-            if hotZone.contains(p) {
-                if let start = hoverStart {
-                    if now.timeIntervalSince(start) > 0.12 { expand() }
-                } else { hoverStart = now }
-            } else { hoverStart = nil }
+            if let screen = NSScreen.screens.first(where: { hotZone(of: $0).contains(p) }) {
+                let id = Self.displayID(screen)
+                if let start = hoverStart, hoverScreenID == id {
+                    if now.timeIntervalSince(start) > 0.12 { expand(on: screen) }
+                } else {
+                    hoverStart = now
+                    hoverScreenID = id
+                }
+            } else {
+                hoverStart = nil
+                hoverScreenID = nil
+            }
         } else if !pinnedOpen {
+            let here = screenUnder(p)
+            let onPanelScreen = here.map { Self.displayID($0) == currentScreenID } ?? true
             if let until = flashUntil {
-                if now < until { return }
+                // A reminder stays open for a while, and follows the pointer to the display in use
+                if now < until {
+                    if !onPanelScreen, let here { layout(on: here) }
+                    return
+                }
                 flashUntil = nil
             }
+            if !onPanelScreen { collapse(); return }
             let f = panel.frame
             let visible = NSRect(x: f.minX + NotchLayout.shadowMargin, y: f.minY + NotchLayout.shadowMargin,
                                  width: f.width - NotchLayout.shadowMargin * 2, height: f.height - NotchLayout.shadowMargin)
@@ -150,9 +200,11 @@ final class NotchController {
         }
     }
 
-    private func expand() {
+    private func expand(on screen: NSScreen? = nil) {
         hoverStart = nil
+        hoverScreenID = nil
         leaveStart = nil
+        if let screen { layout(on: screen) }
         panel.ignoresMouseEvents = false
         panel.orderFrontRegardless()
         state.expanded = true
@@ -170,7 +222,7 @@ final class NotchController {
     /// Opens the panel for a while so a reminder can be seen; the pointer is not needed.
     func flash(seconds: TimeInterval) {
         flashUntil = Date().addingTimeInterval(seconds)
-        if !state.expanded { expand() }
+        if !state.expanded { expand(on: screenUnder(NSEvent.mouseLocation) ?? targetScreen()) }
     }
 
     /// Testing aid: clicks the panel at a screen point (top-left origin, in points), as a real click would.

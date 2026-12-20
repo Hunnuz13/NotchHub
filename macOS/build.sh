@@ -8,7 +8,7 @@ set -e
 cd "$(dirname "$0")"
 APP=build/NotchHub.app
 MIN_MACOS=13.0
-VERSION=${VERSION:-1.2.1}
+VERSION=${VERSION:-1.2.2}
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj

@@ -72,6 +72,7 @@ NotchHub lives in the **menu bar** at the top of the screen; it has no Dock icon
 
 - Move the pointer **onto the notch** (on Macs without a notch, to the **top-center edge** of the screen). The panel drops down.
 - Move the pointer away and it closes.
+- **More than one display?** Each display has its own top-center edge. The panel opens on the display the pointer is on, and closes as soon as you move to another display.
 
 ### The menu bar icon
 
@@ -138,6 +139,7 @@ NotchHub lives in the **system tray**, at the bottom-right next to the clock. If
 - Move the pointer to the **top-center edge** of the screen. The panel drops down.
 - Or **click the tray icon**.
 - Move the pointer away and it closes.
+- **More than one screen?** Each screen has its own top-center edge. The panel opens on the screen the pointer is on, sized for that screen, and closes as soon as you move to another screen.
 
 ### The tray icon
 
@@ -206,6 +208,13 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 ## Version history
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
+
+### 1.2.2 — 20 December 2026
+**Bug fixes — more than one screen**
+- **The panel no longer stays open on the other screen.** With two screens (for example one above the other), the panel on the first screen stayed open while you worked on the second. Now it closes as soon as the pointer moves to another screen.
+- **Every screen can open the panel.** Move the pointer to the top-center edge of any screen (or onto the notch) and the panel opens there, sized for that screen, even when the screens use different scaling (for example 125% and 100%).
+- **Reminders follow you.** A prayer reminder, or a click on the tray icon, opens the panel on the screen the pointer is on.
+- Works the same with one screen, and when a screen is plugged in, unplugged or moved while NotchHub is running.
 
 ### 1.2.1 — 19 December 2026
 - **Install like any other app.** Mac: a **NotchHub-macOS.dmg** — open it and drag NotchHub to Applications. Windows: a **NotchHub-Setup** installer (English or Arabic) that adds NotchHub to the Start menu, can start it with Windows, and adds an uninstaller in Settings › Apps. No administrator password needed.
