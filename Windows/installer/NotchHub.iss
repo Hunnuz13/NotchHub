@@ -1,11 +1,11 @@
 ﻿; NotchHub for Windows 10 and 11 — the installer (Inno Setup).
 ; The release workflow builds it for each processor:
-;   ISCC.exe /DAppVersion=1.2.2 /DArch=x64 Windows\installer\NotchHub.iss
+;   ISCC.exe /DAppVersion=1.3.0 /DArch=x64 Windows\installer\NotchHub.iss
 ; It installs for the current user (no administrator password), adds NotchHub to the Start menu,
 ; can start it with Windows, and adds an uninstaller to Settings › Apps.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.2"
+  #define AppVersion "1.3.0"
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -70,16 +70,24 @@ Source: "..\..\out\win-{#Arch}\NotchHub.exe"; DestDir: "{app}"; Flags: ignorever
 
 [Icons]
 Name: "{autoprograms}\NotchHub"; Filename: "{app}\NotchHub.exe"
-Name: "{autodesktop}\NotchHub"; Filename: "{app}\NotchHub.exe"; Tasks: desktopicon
+Name: "{autodesktop}\NotchHub"; Filename: "{app}\NotchHub.exe"; Tasks: desktopicon; Check: not IsUpdate
 
 [Registry]
 ; The same value the app's own "Start NotchHub when Windows starts" setting uses
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "NotchHub"; ValueData: """{app}\NotchHub.exe"""; Tasks: startup; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "NotchHub"; ValueData: """{app}\NotchHub.exe"""; Tasks: startup; Flags: uninsdeletevalue; Check: not IsUpdate
 
 [Run]
 Filename: "{app}\NotchHub.exe"; Description: "{cm:LaunchProgram,NotchHub}"; Flags: nowait postinstall skipifsilent
+; After an update from inside the app, start the new version right away
+Filename: "{app}\NotchHub.exe"; Parameters: "--updated"; Flags: nowait; Check: IsUpdate
 
 [Code]
+// True when NotchHub's own "Check for Updates" runs this setup. The user's startup and shortcut choices are then left alone.
+function IsUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATED|0}') = '1';
+end;
+
 // NotchHub runs in the tray, so close it before installing over it or removing it.
 procedure CloseNotchHub();
 var

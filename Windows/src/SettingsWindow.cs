@@ -44,7 +44,19 @@ public sealed class SettingsWindow : Window
         Action updatesChanged = Rebuild;
         UpdateChecker.Shared.Changed += updatesChanged;
         Closed += (_, _) => UpdateChecker.Shared.Changed -= updatesChanged;
+        // Only the bar and its text change while downloading, not the whole page
+        Action progressed = () =>
+        {
+            if (updateBar != null) updateBar.Value = UpdateChecker.Shared.Progress;
+            if (updateText != null) updateText.Text = UpdateChecker.Shared.ProgressText;
+        };
+        UpdateChecker.Shared.Progressed += progressed;
+        Closed += (_, _) => UpdateChecker.Shared.Progressed -= progressed;
     }
+
+    /// The download bar and its text, while an update is downloading
+    ProgressBar? updateBar;
+    TextBlock? updateText;
 
     /// Light icon in light mode, dark icon in dark mode
     void UpdateIcon()
@@ -177,7 +189,7 @@ public sealed class SettingsWindow : Window
         // General
         Section(L("General"),
             Check(L("Start NotchHub when Windows starts"), AppSettings.StartWithWindows, v => AppSettings.StartWithWindows = v),
-            Note(L("Move the pointer to the top-center edge of the screen, or click the tray icon, to open the panel.")),
+            Note(L("Move the pointer onto the small notch at the top of any screen, or click the tray icon, to open the panel.")),
             Btn(L("Quit NotchHub"), () => Application.Current.Shutdown()));
 
         Dispatcher.BeginInvoke(() => (Content as ScrollViewer)?.ScrollToVerticalOffset(scroll));
@@ -191,12 +203,12 @@ public sealed class SettingsWindow : Window
         return $"{sign}{d} day{(Math.Abs(d) == 1 ? "" : "s")}";
     }
 
-    /// The version, the "Check for Updates" button and what the check found.
+    /// The version, the "Check for Updates" button and how the check or the update is going.
     UIElement[] UpdateRows()
     {
         var u = UpdateChecker.Shared;
         var check = Btn(L("Check for Updates"), u.Check);
-        check.IsEnabled = u.State != UpdateChecker.Status.Checking;
+        check.IsEnabled = !u.IsBusy;
         check.VerticalAlignment = VerticalAlignment.Center;
         var version = new DockPanel();
         DockPanel.SetDock(check, Dock.Right);
@@ -224,16 +236,26 @@ public sealed class SettingsWindow : Window
             case UpdateChecker.Status.Failed:
                 rows.Add(Status("\u26A0  " + L("Could not check for updates. Check your internet connection and try again."), Pal.Orange));
                 break;
-            case UpdateChecker.Status.Available:
-                rows.Add(Status("\u2B07  " + L("Version {0} is available.", u.LatestVersion), Pal.Blue));
-                var download = Btn(L("Download"), () => LocationService.OpenUri(u.DownloadUrl));
-                download.Margin = new Thickness(0, 0, 8, 0);
-                rows.Add(new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Children = { download, Btn(L("What's New"), () => LocationService.OpenUri(u.PageUrl)) },
-                });
-                rows.Add(Note(L("Open the downloaded setup to install the new version; it closes NotchHub for you.")));
+            case UpdateChecker.Status.Downloading:
+                rows.Add(Status("\u2B07  " + L("Downloading version {0}…", u.LatestVersion), Pal.Blue));
+                rows.Add(updateBar = new ProgressBar { Height = 6, Maximum = 1, Value = u.Progress });
+                updateText = Note(u.ProgressText);
+                updateText.VerticalAlignment = VerticalAlignment.Center;
+                var cancel = Btn(L("Cancel"), u.Cancel);
+                var line = new DockPanel();
+                DockPanel.SetDock(cancel, Dock.Right);
+                line.Children.Add(cancel);
+                line.Children.Add(updateText);
+                rows.Add(line);
+                break;
+            case UpdateChecker.Status.Installing:
+                rows.Add(Status(L("Installing version {0}…", u.LatestVersion), Pal.Blue));
+                rows.Add(new ProgressBar { Height = 6, IsIndeterminate = true });
+                rows.Add(Note(L("NotchHub closes and opens again by itself.")));
+                break;
+            case UpdateChecker.Status.InstallFailed:
+                rows.Add(Status("\u26A0  " + L("Version {0} could not be installed. Try again, or get it from GitHub.", u.LatestVersion), Pal.Orange));
+                rows.Add(Btn(L("Open GitHub"), () => LocationService.OpenUri(u.PageUrl)));
                 break;
         }
         return rows.ToArray();

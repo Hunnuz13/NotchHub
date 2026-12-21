@@ -38,6 +38,12 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
     [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
+    delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
     [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
     [DllImport("user32.dll")] public static extern bool AddClipboardFormatListener(IntPtr hwnd);
@@ -50,6 +56,7 @@ internal static class Native
 
     public const int GWL_EXSTYLE = -20;
     public const int WS_EX_TOOLWINDOW = 0x80;
+    public const int WS_EX_TRANSPARENT = 0x20;
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int WM_CLIPBOARDUPDATE = 0x031D;
     public const uint MONITOR_DEFAULTTONULL = 0, MONITOR_DEFAULTTONEAREST = 2;
@@ -60,12 +67,37 @@ internal static class Native
     {
         public int Width => Bounds.Right - Bounds.Left;
         public int Height => Bounds.Bottom - Bounds.Top;
+        /// The notch is a sixth of the screen, in the middle: on a 24-inch wide screen, from inch 10 to inch 14
+        public int NotchWidth => Width / 6;
     }
 
     /// The display the point is on (physical pixels), or the nearest one.
     public static Display DisplayAt(POINT p)
     {
-        var h = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+        return DisplayOf(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST));
+    }
+
+    public static System.Collections.Generic.List<Display> AllDisplays()
+    {
+        var list = new System.Collections.Generic.List<Display>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, _, _, _) => { list.Add(DisplayOf(m)); return true; }, IntPtr.Zero);
+        return list;
+    }
+
+    /// True while the window at the top of this display covers all of it, as videos and games do.
+    public static bool IsFullScreenAppOn(Display d)
+    {
+        var b = d.Bounds;
+        var hwnd = GetAncestor(WindowFromPoint(new POINT { X = (b.Left + b.Right) / 2, Y = b.Top + 1 }), 2);
+        if (hwnd == IntPtr.Zero || hwnd == GetShellWindow() || !GetWindowRect(hwnd, out var r)) return false;
+        if (r.Left != b.Left || r.Top != b.Top || r.Right != b.Right || r.Bottom != b.Bottom) return false;
+        var name = new System.Text.StringBuilder(64);
+        GetClassName(hwnd, name, name.Capacity);
+        return name.ToString() is not ("Progman" or "WorkerW");   // the desktop itself
+    }
+
+    static Display DisplayOf(IntPtr h)
+    {
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         GetMonitorInfo(h, ref info);
         double scale = GetDpiForMonitor(h, 0, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : GetDpiForSystem() / 96.0;

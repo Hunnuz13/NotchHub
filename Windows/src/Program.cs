@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using Forms = System.Windows.Forms;
@@ -36,6 +37,11 @@ public sealed class App : Application
         LocationService.Shared.Start();
         PrayerReminder.Shared.Start();
         SetupTray(panel);
+        if (e.Args.Contains("--updated"))   // started by the setup after an update
+        {
+            UpdateChecker.CleanUp();
+            tray?.ShowBalloonTip(5000, "NotchHub", L("NotchHub was updated to version {0}.", UpdateChecker.CurrentVersion), Forms.ToolTipIcon.None);
+        }
 
         var theme = AppSettings.S.Theme;
         var language = AppSettings.S.Language;
@@ -103,6 +109,8 @@ public sealed class App : Application
             stopAthanItem.Visible = AthanPlayer.Shared.IsPlaying;
             tray.Text = AthanPlayer.Shared.IsPlaying ? L("NotchHub · Athan playing") : "NotchHub";
         };
+        // The setup is about to close NotchHub; without this its icon would stay behind in the tray
+        UpdateChecker.Shared.Changed += () => tray.Visible = UpdateChecker.Shared.State != UpdateChecker.Status.Installing;
     }
 
     /// Tray menu in the app language, right-to-left for Arabic

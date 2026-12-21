@@ -27,8 +27,6 @@ public sealed class PanelWindow : Window
     static readonly (double Width, double Scale)[] ScaleSteps = { (1600, 1.0), (1680, 1.1), (1920, 1.25) };
     /// The open panel never covers more than this part of the screen's height
     const double MaxHeightShare = 0.45;
-    /// Width of the area at the top-center of the screen that opens the panel
-    const double HotZoneWidth = 360;
 
     readonly ScaleTransform scale = new(1, 1);
     readonly TranslateTransform slide = new();
@@ -41,6 +39,7 @@ public sealed class PanelWindow : Window
     readonly PrayerCard prayer = new();
     readonly ClipboardCard clipboard = new();
     readonly DispatcherTimer hover = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    readonly DispatcherTimer handles = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DispatcherTimer second = new() { Interval = TimeSpan.FromSeconds(1) };
 
     bool expanded;
@@ -105,7 +104,11 @@ public sealed class PanelWindow : Window
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             if (expanded && Native.GetCursorPos(out var p)) PlaceOn(Native.DisplayAt(p));
+            SyncHandles();
         });
+        handles.Tick += (_, _) => SyncHandles();
+        handles.Start();
+        SyncHandles();
 
         hover.Tick += (_, _) => TrackPointer();
         hover.Start();
@@ -164,10 +167,14 @@ public sealed class PanelWindow : Window
         return Math.Max(0.6, s);
     }
 
+    /// The small notch on each screen makes way for the panel where it is open
+    void SyncHandles() => NotchHandle.Sync(expanded && display is { } d ? d.Handle : IntPtr.Zero);
+
     /// Puts the panel at the top-center of this screen, sized for it (13" laptops to 19" monitors and larger).
     void PlaceOn(Native.Display d)
     {
         display = d;
+        SyncHandles();
         var hwnd = new WindowInteropHelper(this).Handle;
         var b = d.Bounds;
         const uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE;
@@ -192,7 +199,7 @@ public sealed class PanelWindow : Window
         visible = new Native.RECT { Left = left + margin, Top = b.Top, Right = left + w - margin, Bottom = b.Top + h - margin };
     }
 
-    /// Opens the panel when the pointer rests at the top-center edge of a screen, and closes it once the pointer
+    /// Opens the panel when the pointer rests on the notch of a screen, and closes it once the pointer
     /// leaves the panel or goes to another screen.
     void TrackPointer()
     {
@@ -204,7 +211,7 @@ public sealed class PanelWindow : Window
         {
             var b = here.Bounds;
             int center = (b.Left + b.Right) / 2;
-            bool inHotZone = p.Y - b.Top <= 2 * here.Scale && Math.Abs(p.X - center) <= HotZoneWidth / 2 * here.Scale;
+            bool inHotZone = p.Y - b.Top <= 2 * here.Scale && Math.Abs(p.X - center) <= here.NotchWidth / 2;
             if (inHotZone && hoverDisplay == here.Handle)
             {
                 if (now - hoverStart > TimeSpan.FromMilliseconds(120)) Expand(here);
@@ -262,7 +269,7 @@ public sealed class PanelWindow : Window
         second.Stop();
         SystemMonitor.Shared.Stop();
         var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(130));
-        fade.Completed += (_, _) => { if (!expanded) Hide(); };
+        fade.Completed += (_, _) => { if (!expanded) { Hide(); SyncHandles(); } };
         root.BeginAnimation(OpacityProperty, fade);
         slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -16, TimeSpan.FromMilliseconds(130)));
     }

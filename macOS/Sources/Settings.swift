@@ -312,7 +312,7 @@ struct SettingsView: View {
                     HStack(spacing: 10) {
                         Text(UpdateChecker.currentVersion).foregroundStyle(.secondary)
                         Button(L("Check for Updates")) { updates.check() }
-                            .disabled(updates.state == .checking)
+                            .disabled(updates.isBusy)
                     }
                 }
                 updateStatus
@@ -370,15 +370,31 @@ struct SettingsView: View {
             Label(L("Could not check for updates. Check your internet connection and try again."),
                   systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-        case let .available(version, download, page):
-            VStack(alignment: .leading, spacing: 8) {
-                Label(L("Version {0} is available.", version), systemImage: "arrow.down.circle.fill")
+        case let .downloading(version):
+            VStack(alignment: .leading, spacing: 6) {
+                Label(L("Downloading version {0}…", version), systemImage: "arrow.down.circle.fill")
                     .foregroundStyle(.blue).font(.body.weight(.semibold))
+                ProgressView(value: updates.progress)
                 HStack {
-                    Button(L("Download")) { NSWorkspace.shared.open(download) }
-                        .buttonStyle(.borderedProminent)
-                    Button(L("What's New")) { NSWorkspace.shared.open(page) }
+                    Text(updates.progressText).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("Cancel")) { updates.cancel() }
                 }
+            }
+        case let .installing(version):
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L("Installing version {0}…", version)).foregroundStyle(.blue).font(.body.weight(.semibold))
+                }
+                Text(L("NotchHub closes and opens again by itself.")).font(.caption).foregroundStyle(.secondary)
+            }
+        case let .installFailed(version, download):
+            VStack(alignment: .leading, spacing: 8) {
+                Label(L("Version {0} could not be installed. Try again, or get it from GitHub.", version),
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Button(L("Open GitHub")) { NSWorkspace.shared.open(download) }
                 Text(L("Quit NotchHub, open the download and drag NotchHub to Applications, replacing the old one."))
                     .font(.caption).foregroundStyle(.secondary)
             }

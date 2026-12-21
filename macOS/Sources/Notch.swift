@@ -45,6 +45,10 @@ enum NotchLayout {
         return (scale, designWidth)
     }
 
+    /// The notch on a display without one is a sixth of its width, in the middle: on a 24-inch wide display,
+    /// from inch 10 to inch 14
+    static func handleWidth(for screenWidth: CGFloat) -> CGFloat { screenWidth / 6 }
+
     /// Testing aid: lay the panel out as if the screen were this many points high
     static var simulatedScreenHeight: CGFloat?
     /// Testing aid: lay the panel out as if the screen were this many points wide
@@ -54,6 +58,39 @@ enum NotchLayout {
 final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+}
+
+/// The small notch drawn at the top center of displays that have no notch of their own, so you can see where the
+/// panel opens. Clicks go through it.
+final class NotchHandle {
+    static let height: CGFloat = 8
+    let window: NSPanel
+
+    init() {
+        window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        // Every desktop, but not over full-screen apps such as videos and games
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1).cgColor
+        view.layer?.cornerRadius = 7
+        view.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]   // the bottom corners
+        // The light edge keeps it visible on dark menu bars
+        view.layer?.borderColor = NSColor(white: 1, alpha: 0.3).cgColor
+        view.layer?.borderWidth = 1
+        window.contentView = view
+    }
+
+    func place(on screen: NSScreen) {
+        let f = screen.frame
+        let w = NotchLayout.handleWidth(for: f.width)
+        window.setFrame(NSRect(x: f.midX - w / 2, y: f.maxY - Self.height, width: w, height: Self.height), display: true)
+    }
 }
 
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
@@ -72,6 +109,8 @@ final class NotchController {
     private var hoverStart: Date?
     /// The display the pointer is resting on while it waits to open the panel
     private var hoverScreenID: CGDirectDisplayID?
+    /// The drawn notches, one per display without a notch of its own
+    private var handles: [CGDirectDisplayID: NotchHandle] = [:]
     private var leaveStart: Date?
     /// While set, the panel stays open even without the pointer (a reminder is showing)
     private var flashUntil: Date?
@@ -89,6 +128,7 @@ final class NotchController {
         panel.contentView = FirstMouseHostingView(rootView: NotchRootView(state: state))
         if let screen = targetScreen() { layout(on: screen) }
         panel.orderFrontRegardless()
+        syncHandles()
 
         // A display was connected, disconnected, moved or rescaled: lay the panel out again
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
@@ -123,7 +163,8 @@ final class NotchController {
     private func hotZone(of screen: NSScreen) -> NSRect {
         let f = screen.frame
         let notchHeight = Self.notchHeight(of: screen)
-        var notch = NSRect(x: f.midX - 100, y: f.maxY - 6, width: 200, height: 6)
+        let w = NotchLayout.handleWidth(for: f.width)
+        var notch = NSRect(x: f.midX - w / 2, y: f.maxY - 6, width: w, height: 6)
         if screen.safeAreaInsets.top > 0, var l = screen.auxiliaryTopLeftArea, var r = screen.auxiliaryTopRightArea {
             if !f.contains(NSPoint(x: l.midX, y: l.midY)) { l = l.offsetBy(dx: f.minX, dy: f.minY); r = r.offsetBy(dx: f.minX, dy: f.minY) }
             notch = NSRect(x: l.maxX, y: f.maxY - notchHeight, width: r.minX - l.maxX, height: notchHeight)
@@ -133,7 +174,25 @@ final class NotchController {
         return zone.intersection(NSRect(x: f.minX, y: f.minY, width: f.width, height: f.height + 1))
     }
 
+    /// Keeps a drawn notch on every display that has no notch, except where the panel is open.
+    private func syncHandles() {
+        var seen = Set<CGDirectDisplayID>()
+        for screen in NSScreen.screens where screen.safeAreaInsets.top == 0 {
+            guard let id = Self.displayID(screen) else { continue }
+            seen.insert(id)
+            let handle = handles[id] ?? NotchHandle()
+            handles[id] = handle
+            handle.place(on: screen)
+            if state.expanded && id == currentScreenID { handle.window.orderOut(nil) } else { handle.window.orderFrontRegardless() }
+        }
+        for (id, handle) in handles where !seen.contains(id) {
+            handle.window.orderOut(nil)
+            handles[id] = nil
+        }
+    }
+
     private func screensChanged() {
+        defer { syncHandles() }
         let screens = NSScreen.screens
         if let id = currentScreenID, let same = screens.first(where: { Self.displayID($0) == id }) {
             layout(on: same)
@@ -159,6 +218,7 @@ final class NotchController {
         let w = shapeWidth + NotchLayout.shadowMargin * 2
         let h = shapeHeight + NotchLayout.shadowMargin
         panel.setFrame(NSRect(x: f.midX - w / 2, y: f.maxY - h, width: w, height: h), display: true)
+        syncHandles()
     }
 
     private func tick() {
@@ -210,6 +270,7 @@ final class NotchController {
         state.expanded = true
         SystemMonitor.shared.start()
         LocationProvider.shared.start()
+        syncHandles()
     }
 
     private func collapse() {
@@ -217,6 +278,10 @@ final class NotchController {
         state.expanded = false
         panel.ignoresMouseEvents = true
         SystemMonitor.shared.stop()
+        // Back once the panel has folded away
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            if self?.state.expanded == false { self?.syncHandles() }
+        }
     }
 
     /// Opens the panel for a while so a reminder can be seen; the pointer is not needed.

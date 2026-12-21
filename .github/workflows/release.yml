@@ -21,6 +21,23 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
           ./macOS/build.sh --zip --dmg
+      # Check for Updates: an older copy downloads the latest release, replaces itself and opens again
+      - name: Test updating from inside the app
+        continue-on-error: true
+        run: |
+          APP="$RUNNER_TEMP/update-test/NotchHub.app"
+          mkdir -p "$(dirname "$APP")" && cp -R macOS/build/NotchHub.app "$APP"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.0.1" -c "Set :CFBundleVersion 0.0.1" "$APP/Contents/Info.plist"
+          codesign --force --sign - "$APP"
+          "$APP/Contents/MacOS/NotchHub" --check-updates &
+          for i in $(seq 1 90); do
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist" 2>/dev/null || true)
+            if [[ -n "$v" && "$v" != "0.0.1" ]] && pgrep -f "$APP/Contents/MacOS/NotchHub" >/dev/null; then
+              echo "Updated to $v and opened again"; pkill -f "$APP/Contents/MacOS/NotchHub"; exit 0
+            fi
+            sleep 2
+          done
+          echo "The app did not update itself"; pkill -f "$APP/Contents/MacOS/NotchHub" || true; exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: NotchHub-macOS
@@ -38,7 +55,7 @@ jobs:
       - name: Build NotchHub.exe for x64 and ARM64 (Windows 10 and 11)
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.2.2" }
+          $version = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.3.0" }
           New-Item -ItemType Directory -Force dist | Out-Null
           foreach ($rid in "win-x64", "win-arm64") {
             dotnet publish Windows/NotchHub.csproj -c Release -r $rid -o "out/$rid" -p:Version=$version
@@ -48,7 +65,7 @@ jobs:
       - name: Build the installers (NotchHub-Setup-x64.exe, NotchHub-Setup-arm64.exe)
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.2.2" }
+          $version = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.3.0" }
           function Find-Iscc { Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 }
           $iscc = Find-Iscc
           if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = Find-Iscc }
@@ -57,6 +74,18 @@ jobs:
             & $iscc.FullName "/DAppVersion=$version" "/DArch=$arch" "Windows\installer\NotchHub.iss"
             if ($LASTEXITCODE -ne 0) { throw "The $arch installer failed to build" }
           }
+      # Check for Updates runs the setup like this: no windows, and NotchHub must open again by itself
+      - name: Test the silent update install
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Start-Process dist/NotchHub-Setup-x64.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATED=1" -Wait
+          Start-Sleep 8
+          $p = Get-Process NotchHub -ErrorAction SilentlyContinue
+          if (-not $p) { throw "NotchHub did not open again after the update" }
+          "Running: $($p.Path)"
+          if (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name NotchHub -ErrorAction SilentlyContinue) { throw "The update added NotchHub to startup" }
+          Stop-Process -Name NotchHub -Force
       - uses: actions/upload-artifact@v7
         with:
           name: NotchHub-Windows

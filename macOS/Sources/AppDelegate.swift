@@ -29,6 +29,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PrayerReminder.shared.start()
         setupStatusItem()
         setupEditMenu()
+        // Opened again by Check for Updates: say so in the notch
+        if CommandLine.arguments.contains("--updated") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                PrayerReminder.shared.showInNotch(title: "NotchHub \(UpdateChecker.currentVersion)",
+                                                 body: L("NotchHub was updated to version {0}.", UpdateChecker.currentVersion), seconds: 8)
+            }
+        }
         if CommandLine.arguments.contains("--show") { notch.setPinnedOpen(true) }   // testing aid
         // Testing aids: open Settings, or show a sample reminder inside the notch
         if CommandLine.arguments.contains("--settings") {

@@ -70,9 +70,10 @@ NotchHub lives in the **menu bar** at the top of the screen; it has no Dock icon
 
 ### Open the panel
 
-- Move the pointer **onto the notch** (on Macs without a notch, to the **top-center edge** of the screen). The panel drops down.
+- Move the pointer **onto the notch**. The panel drops down.
+- Displays without a notch (Macs without one, and external displays) show a **small black notch** at the top center, a sixth of the display's width. On a 24" display it runs from inch 10 to inch 14. Move the pointer onto it.
 - Move the pointer away and it closes.
-- **More than one display?** Each display has its own top-center edge. The panel opens on the display the pointer is on, and closes as soon as you move to another display.
+- **More than one display?** Each display has its own notch. The panel opens on the display the pointer is on, and closes as soon as you move to another display.
 
 ### The menu bar icon
 
@@ -104,7 +105,7 @@ Open with **menu bar icon › Settings…** or **⌘,**.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
 - **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
-- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, click **Download**, quit NotchHub, open the DMG and drag NotchHub to **Applications**, replacing the old one.
+- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, NotchHub downloads it right there, showing how much is done and the time left, puts it in place of the old one and opens again. You can **Cancel** while it downloads. If NotchHub can't replace itself (for example when it runs from the DMG instead of Applications), it says so and **Open GitHub** gets you the DMG.
 - **General:** **Open at login** starts NotchHub when you log in.
 
 ### If you don't allow access
@@ -136,10 +137,10 @@ NotchHub lives in the **system tray**, at the bottom-right next to the clock. If
 
 ### Open the panel
 
-- Move the pointer to the **top-center edge** of the screen. The panel drops down.
+- Move the pointer onto the **small black notch** at the top center of the screen. The panel drops down. The notch is a sixth of the screen's width: on a 24" screen it runs from inch 10 to inch 14. Clicks go through it, and it hides while a video or game fills the screen.
 - Or **click the tray icon**.
 - Move the pointer away and it closes.
-- **More than one screen?** Each screen has its own top-center edge. The panel opens on the screen the pointer is on, sized for that screen, and closes as soon as you move to another screen.
+- **More than one screen?** Each screen has its own notch. The panel opens on the screen the pointer is on, sized for that screen, and closes as soon as you move to another screen.
 
 ### The tray icon
 
@@ -173,7 +174,7 @@ Open with **right-click on the tray icon › Settings…**.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
 - **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
-- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, click **Download** (the right installer for your PC is picked for you) and open it; it closes NotchHub and installs the new version over the old one.
+- **Updates:** your version and **Check for Updates**. If a newer version is on GitHub, NotchHub downloads it right there (the right one for your PC), showing how much is done and the time left, installs it without any setup windows and opens again. Your startup and shortcut choices are kept. You can **Cancel** while it downloads.
 - **General:** **Start NotchHub when Windows starts**.
 
 ### If you don't allow access
@@ -208,6 +209,18 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 ## Version history
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
+
+### 1.3.0 — 21 December 2026
+**New**
+- **You can see where the panel opens.** Every screen without a notch of its own (Windows PCs, external displays, Macs without a notch) shows a small black notch at the top center. It is a sixth of the screen's width: on a 24" screen it runs from inch 10 to inch 14, on any size of screen. Move the pointer onto it to open the panel. Clicks go through it; on Windows it hides while a video or game fills the screen.
+- **Updates install themselves.** **Check for Updates** now downloads the new version inside Settings, with a progress bar, how many MB are done and the time left, then installs it and opens NotchHub again. No browser, no setup windows, nothing to drag. You can **Cancel** while it downloads.
+
+**Bug fixes and improvements**
+- The download is checked against GitHub's checksum before anything is installed.
+- Windows: an update keeps your "Start NotchHub when Windows starts" and desktop shortcut choices, and its tray icon no longer stays behind.
+- The panel opens across the whole notch, which is wider on big screens.
+
+Updating from 1.2.2 or older still works the old way, once: download the new version and install it. From 1.3.0 on, updates install themselves.
 
 ### 1.2.2 — 20 December 2026
 **Bug fixes — more than one screen**
@@ -252,7 +265,7 @@ NotchHub has no servers, no accounts and no tracking.
 
 - **Location** is used only to calculate prayer times. It comes from your computer's location services (Apple's on Mac, Microsoft's on Windows); on Mac, the name of your city is looked up through Apple.
 - **City search** sends the city name you type to Apple (Mac) or to the free [Open-Meteo](https://open-meteo.com/) geocoding service (Windows).
-- **Check for Updates** asks GitHub for the latest release only when you click it; nothing about you is sent.
+- **Check for Updates** asks GitHub for the latest release only when you click it, and downloads it from GitHub if it is newer; nothing about you is sent.
 - **Clipboard history and settings** are stored only on your computer: `~/Library/Application Support/NotchHub` and the app's preferences on Mac, `%APPDATA%\NotchHub` on Windows.
 
 The Hijri date follows the Umm al-Qura calendar.
