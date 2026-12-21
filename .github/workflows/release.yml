@@ -24,6 +24,7 @@ jobs:
       # Check for Updates: an older copy downloads the latest release, replaces itself and opens again
       - name: Test updating from inside the app
         continue-on-error: true
+        timeout-minutes: 5
         run: |
           APP="$RUNNER_TEMP/update-test/NotchHub.app"
           mkdir -p "$(dirname "$APP")" && cp -R macOS/build/NotchHub.app "$APP"
@@ -77,9 +78,13 @@ jobs:
       # Check for Updates runs the setup like this: no windows, and NotchHub must open again by itself
       - name: Test the silent update install
         continue-on-error: true
+        timeout-minutes: 5
         shell: pwsh
         run: |
-          Start-Process dist/NotchHub-Setup-x64.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATED=1" -Wait
+          # Wait for the setup only: Start-Process -Wait would also wait for the NotchHub it opens, which keeps running
+          $setup = Start-Process dist/NotchHub-Setup-x64.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATED=1" -PassThru
+          $setup.WaitForExit()
+          if ($setup.ExitCode -ne 0) { throw "The setup failed with code $($setup.ExitCode)" }
           Start-Sleep 8
           $p = Get-Process NotchHub -ErrorAction SilentlyContinue
           if (-not $p) { throw "NotchHub did not open again after the update" }
