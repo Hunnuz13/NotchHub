@@ -44,6 +44,7 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 - Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha for your location, with a countdown to the next prayer.
 - 14 calculation methods (Umm al-Qura, Egyptian, Muslim World League, ISNA, Karachi and more) and Hanafi or standard Asr.
 - For each prayer choose **Athan**, **Notify** or **Off**. Sunrise can notify you that Fajr time has ended.
+- With the **Umm al-Qura, Makkah** method, Isha is 90 minutes after Maghrib, and 120 minutes in Ramadan. Ramadan follows the app's Hijri date, including your ±2 day adjustment.
 - An optional reminder 5–30 minutes before each prayer, and one switch to silence everything.
 - The **Makkah**, **Madinah** or **Al-Aqsa** Athan, built in — see [The Athan recordings](#the-athan-recordings).
 
@@ -101,7 +102,7 @@ Open with **menu bar icon › Settings…** or **⌘,**.
 
 - **Appearance:** **Language** (Match System, English or العربية); Match System, Light or Dark; °C or °F.
 - **Prayer Times:** calculation method, Asr, and **Automatic** location or **Choose a city** (type or paste "City" or "City, Country", in English or Arabic, and click **Find**).
-- **Hijri Date:** adjust by ±2 days to match your country's moon sighting.
+- **Hijri Date:** adjust by ±2 days to match your country's moon sighting. This also sets which days count as Ramadan for the Umm al-Qura Isha time.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
 - **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
@@ -170,7 +171,7 @@ Open with **right-click on the tray icon › Settings…**.
 
 - **Appearance:** **Language** (Match System, English or العربية); Match Windows, Light or Dark; °C or °F.
 - **Prayer Times:** calculation method, Asr, and **Automatic** location or **Choose a city** (type "City" or "City, Country", in English or Arabic, and click **Find**).
-- **Hijri Date:** adjust by ±2 days to match your country's moon sighting.
+- **Hijri Date:** adjust by ±2 days to match your country's moon sighting. This also sets which days count as Ramadan for the Umm al-Qura Isha time.
 - **Prayer Alerts:** the main switch, Athan / Notify / Off for each prayer, and "Remind me before".
 - **Athan Voice:** Makkah, Madinah or Al-Aqsa, **Listen** to hear it, and volume.
 - **Clipboard:** how many items to keep.
@@ -279,4 +280,5 @@ Windows/    C# + WPF app (.NET 10)     →  dotnet publish Windows/NotchHub.cspr
 
 - **Mac:** `./macOS/build.sh` builds `macOS/build/NotchHub.app`; add `--dmg` for the DMG (and `--zip` for a zip).
 - **Windows:** needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). Use `-r win-arm64` for ARM PCs. It can also be built on a Mac or Linux. The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php) from `Windows/installer/NotchHub.iss` (on Windows).
+- **Tests:** `./macOS/test.sh` on a Mac and `dotnet test Tests/Windows` on Windows check the prayer time calculation. GitHub runs them on every pull request.
 - **Releases:** pushing a version tag such as `v1.0.1` makes GitHub build both apps and publish them on the Releases page (see `.github/workflows/release.yml`).

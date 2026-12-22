@@ -32,6 +32,7 @@ public readonly struct HijriDate
         Year = c.GetYear(d);
     }
 
+    public bool IsRamadan => Month == 9;
     public string MonthEnglish => MonthsEnglish[(Month - 1) % 12];
     public string MonthArabic => MonthsArabic[(Month - 1) % 12];
     public string MonthShort => MonthsShort[(Month - 1) % 12];

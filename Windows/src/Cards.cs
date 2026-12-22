@@ -439,7 +439,7 @@ public sealed class PrayerCard
 
         // A day clicked in the calendar shows that day's times
         DateTime? otherDay = CalendarState.Selected is DateTime sel && sel.Date != now.Date ? sel.Date : null;
-        var times = otherDay is DateTime od ? PrayerCalculator.Times(od, loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr) : schedule.Today;
+        var times = otherDay is DateTime od ? PrayerCalculator.Times(od, loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr, s.HijriOffset) : schedule.Today;
 
         UIElement top;
         if (PrayerReminder.Shared.Banner is { } b && b.Until > now) top = Banner(b);

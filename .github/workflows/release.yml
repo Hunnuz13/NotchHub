@@ -17,6 +17,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Test the prayer times
+        run: ./macOS/test.sh
       - name: Build the app and its DMG (Apple Silicon + Intel, macOS 13 or newer)
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
@@ -53,6 +55,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
+      - name: Test the prayer times
+        run: dotnet test Tests/Windows
       - name: Build NotchHub.exe for x64 and ARM64 (Windows 10 and 11)
         shell: pwsh
         run: |

@@ -212,7 +212,7 @@ final class PrayerReminder: NSObject, ObservableObject, UNUserNotificationCenter
         guard s.remindersEnabled, let loc = resolvedLocation(s, LocationProvider.shared) else { return }
         let now = Date()
         let times = PrayerCalculator.times(for: now, latitude: loc.latitude, longitude: loc.longitude,
-                                           method: s.method, hanafi: s.hanafiAsr)
+                                           method: s.method, hanafi: s.hanafiAsr, hijriOffset: s.hijriOffset)
         let day = Calendar.current.dateComponents([.year, .month, .day], from: now)
         let dayKey = "\(day.year!)-\(day.month!)-\(day.day!)"
         fired = fired.filter { $0.hasPrefix(dayKey) }
@@ -306,8 +306,9 @@ struct HijriDate {
                                "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"]
 
     /// `offset` shifts the date by whole days to match local moon sighting.
-    init(_ date: Date, offset: Int = 0) {
-        let cal = Calendar(identifier: .islamicUmmAlQura)
+    init(_ date: Date, offset: Int = 0, timeZone: TimeZone = .current) {
+        var cal = Calendar(identifier: .islamicUmmAlQura)
+        cal.timeZone = timeZone
         let shifted = cal.date(byAdding: .day, value: offset, to: date) ?? date
         let c = cal.dateComponents([.day, .month, .year], from: shifted)
         day = c.day ?? 1
@@ -315,6 +316,7 @@ struct HijriDate {
         year = c.year ?? 1
     }
 
+    var isRamadan: Bool { month == 9 }
     var monthEnglish: String { Self.monthsEnglish[(month - 1) % 12] }
     var monthArabic: String { Self.monthsArabic[(month - 1) % 12] }
     static let monthsShort = ["Muh.", "Saf.", "Rab. I", "Rab. II", "Jum. I", "Jum. II",

@@ -30,7 +30,8 @@ enum Diagnostics {
                                              ("London", 51.5074, -0.1278, "Europe/London", .mwl)] {
             let zone = TimeZone(identifier: tz)!
             f.timeZone = zone
-            let t = PrayerCalculator.times(for: Date(), latitude: lat, longitude: lon, method: method, hanafi: false, timeZone: zone)
+            let t = PrayerCalculator.times(for: Date(), latitude: lat, longitude: lon, method: method, hanafi: false,
+                                           hijriOffset: AppSettings.shared.hijriOffset, timeZone: zone)
             print(city + ": " + Prayer.allCases.map { "\($0.name) \(t[$0].map { f.string(from: $0).suffix(5) } ?? "-")" }.joined(separator: "  "))
         }
     }

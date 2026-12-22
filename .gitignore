@@ -4,6 +4,8 @@
 macOS/build/
 Windows/bin/
 Windows/obj/
+Tests/Windows/bin/
+Tests/Windows/obj/
 dist/
 out/
 .vs/

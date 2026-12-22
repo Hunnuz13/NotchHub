@@ -193,7 +193,7 @@ public sealed class PrayerReminder
         if (Banner != null && Banner.Until < now) { Banner = null; Changed?.Invoke(); }
         var s = AppSettings.S;
         if (!s.RemindersEnabled || LocationService.Resolved() is not { } loc) return;
-        var times = PrayerCalculator.Times(now, loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr);
+        var times = PrayerCalculator.Times(now, loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr, s.HijriOffset);
         string dayKey = now.ToString("yyyy-MM-dd");
         fired.RemoveWhere(k => !k.StartsWith(dayKey));
 

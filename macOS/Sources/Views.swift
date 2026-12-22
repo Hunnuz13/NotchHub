@@ -805,7 +805,8 @@ struct PrayerSection: View {
                         let otherDay = calendar.selected.flatMap { Calendar.current.isDate($0, inSameDayAs: ctx.date) ? nil : $0 }
                         let times = otherDay.map {
                             PrayerCalculator.times(for: $0, latitude: loc.latitude, longitude: loc.longitude,
-                                                   method: settings.method, hanafi: settings.hanafiAsr)
+                                                   method: settings.method, hanafi: settings.hanafiAsr,
+                                                   hijriOffset: settings.hijriOffset)
                         } ?? schedule.today
 
                         if let b = reminder.banner, b.until > ctx.date {

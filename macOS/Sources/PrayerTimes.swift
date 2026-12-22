@@ -26,12 +26,13 @@ enum CalcMethod: String, CaseIterable, Identifiable {
     }
 
     /// fajr angle, isha angle (nil when isha is a fixed delay), isha minutes after maghrib, maghrib angle (nil = sunset)
-    var params: (fajr: Double, isha: Double?, ishaMinutes: Double, maghrib: Double?) {
+    /// Umm al-Qura moves Isha from 90 to 120 minutes after Maghrib in Ramadan. Qatar also uses a fixed delay, but keeps 90.
+    func params(ramadan: Bool) -> (fajr: Double, isha: Double?, ishaMinutes: Double, maghrib: Double?) {
         switch self {
         case .mwl: return (18, 17, 0, nil)
         case .isna: return (15, 15, 0, nil)
         case .egypt: return (19.5, 17.5, 0, nil)
-        case .makkah: return (18.5, nil, 90, nil)
+        case .makkah: return (18.5, nil, ramadan ? 120 : 90, nil)
         case .karachi: return (18, 18, 0, nil)
         case .gulf: return (18.2, 18.2, 0, nil)
         case .kuwait: return (18, 17.5, 0, nil)
@@ -117,15 +118,16 @@ enum PrayerCalculator {
         return (darcsin(dsin(e) * dsin(l)), q / 15 - ra)
     }
 
+    /// `hijriOffset` is the user's Hijri date adjustment: it decides which days are Ramadan.
     static func times(for date: Date, latitude lat: Double, longitude lon: Double,
-                      method: CalcMethod, hanafi: Bool, timeZone tz: TimeZone = .current) -> [Prayer: Date] {
+                      method: CalcMethod, hanafi: Bool, hijriOffset: Int, timeZone tz: TimeZone = .current) -> [Prayer: Date] {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = tz
         let c = cal.dateComponents([.year, .month, .day], from: date)
         let start = cal.startOfDay(for: date)
         let jDate = julian(c.year!, c.month!, c.day!) - lon / (15 * 24)
         let tzHours = Double(tz.secondsFromGMT(for: start.addingTimeInterval(12 * 3600))) / 3600
-        let p = method.params
+        let p = method.params(ramadan: HijriDate(date, offset: hijriOffset, timeZone: tz).isRamadan)
         let asrFactor: Double = hanafi ? 2 : 1
 
         func midDay(_ t: Double) -> Double { fixHour(12 - sunPosition(jDate + t).eqt) }
@@ -192,7 +194,8 @@ struct PrayerSchedule {
 
     init(now: Date, location: ResolvedLocation, settings: AppSettings) {
         let times = PrayerCalculator.times(for: now, latitude: location.latitude, longitude: location.longitude,
-                                           method: settings.method, hanafi: settings.hanafiAsr)
+                                           method: settings.method, hanafi: settings.hanafiAsr,
+                                           hijriOffset: settings.hijriOffset)
         today = times
         let upcoming = Prayer.allCases.filter { $0 != .sunrise }.first { (times[$0] ?? .distantPast) > now }
         if let n = upcoming, let t = times[n] {
@@ -200,7 +203,8 @@ struct PrayerSchedule {
         } else {
             let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!
             let t = PrayerCalculator.times(for: tomorrow, latitude: location.latitude, longitude: location.longitude,
-                                           method: settings.method, hanafi: settings.hanafiAsr)
+                                           method: settings.method, hanafi: settings.hanafiAsr,
+                                           hijriOffset: settings.hijriOffset)
             next = .fajr; nextTime = t[.fajr] ?? tomorrow
         }
     }

@@ -56,12 +56,13 @@ public static class PrayerInfo
     };
 
     /// fajr angle, isha angle (null when isha is a fixed delay), isha minutes after maghrib, maghrib angle (null = sunset)
-    public static (double fajr, double? isha, double ishaMinutes, double? maghrib) Params(this CalcMethod m) => m switch
+    /// Umm al-Qura moves Isha from 90 to 120 minutes after Maghrib in Ramadan. Qatar also uses a fixed delay, but keeps 90.
+    public static (double fajr, double? isha, double ishaMinutes, double? maghrib) Params(this CalcMethod m, bool ramadan) => m switch
     {
         CalcMethod.MWL => (18, 17, 0, null),
         CalcMethod.ISNA => (15, 15, 0, null),
         CalcMethod.Egypt => (19.5, 17.5, 0, null),
-        CalcMethod.Makkah => (18.5, null, 90, null),
+        CalcMethod.Makkah => (18.5, null, ramadan ? 120 : 90, null),
         CalcMethod.Karachi => (18, 18, 0, null),
         CalcMethod.Gulf => (18.2, 18.2, 0, null),
         CalcMethod.Kuwait => (18, 17.5, 0, null),
@@ -111,12 +112,13 @@ public static class PrayerCalculator
         return (DArcSin(DSin(e) * DSin(l)), q / 15 - ra);
     }
 
-    public static Dictionary<Prayer, DateTime> Times(DateTime date, double lat, double lon, CalcMethod method, bool hanafi)
+    /// `hijriOffset` is the user's Hijri date adjustment: it decides which days are Ramadan.
+    public static Dictionary<Prayer, DateTime> Times(DateTime date, double lat, double lon, CalcMethod method, bool hanafi, int hijriOffset)
     {
         var start = date.Date;
         double jDate = Julian(start.Year, start.Month, start.Day) - lon / (15 * 24);
         double tzHours = TimeZoneInfo.Local.GetUtcOffset(start.AddHours(12)).TotalHours;
-        var p = method.Params();
+        var p = method.Params(new HijriDate(date, hijriOffset).IsRamadan);
         double asrFactor = hanafi ? 2 : 1;
 
         double MidDay(double t) => FixHour(12 - SunPosition(jDate + t).eqt);
@@ -189,13 +191,13 @@ public sealed class PrayerSchedule
 
     public PrayerSchedule(DateTime now, ResolvedLocation loc, AppSettings s)
     {
-        Today = PrayerCalculator.Times(now, loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr);
+        Today = PrayerCalculator.Times(now, loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr, s.HijriOffset);
         var upcoming = Enum.GetValues<Prayer>().Where(p => p != Prayer.Sunrise)
             .Where(p => Today.TryGetValue(p, out var t) && t > now).Cast<Prayer?>().FirstOrDefault();
         if (upcoming is Prayer n) { Next = n; NextTime = Today[n]; }
         else
         {
-            var t = PrayerCalculator.Times(now.AddDays(1), loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr);
+            var t = PrayerCalculator.Times(now.AddDays(1), loc.Latitude, loc.Longitude, s.Method, s.HanafiAsr, s.HijriOffset);
             Next = Prayer.Fajr;
             NextTime = t.TryGetValue(Prayer.Fajr, out var f) ? f : now.AddDays(1);
         }
