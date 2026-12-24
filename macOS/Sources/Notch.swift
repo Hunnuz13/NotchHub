@@ -15,9 +15,9 @@ enum NotchLayout {
     static let earRadius: CGFloat = 12
 
     /// Narrowest design width that still leaves the clipboard a usable column
-    static let minDesignWidth: CGFloat = 1264
+    static let minDesignWidth: CGFloat = 1474
     /// Beyond this the clipboard column stops growing
-    static let maxDesignWidth: CGFloat = 1480
+    static let maxDesignWidth: CGFloat = 1690
     /// How big the panel is drawn for a screen of this width, in points. Between two steps the size changes
     /// gradually: 13"–14" laptops 100%, 15"–16" laptops about 110%, 17"–19" screens and wider up to 125%.
     static let scaleSteps: [(width: CGFloat, scale: CGFloat)] = [(1600, 1.0), (1680, 1.1), (1920, 1.25)]

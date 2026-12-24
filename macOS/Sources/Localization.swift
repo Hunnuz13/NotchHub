@@ -29,7 +29,10 @@ enum Lang {
         }
     }
 
-    static var isArabic: Bool { isArabic(AppSettings.shared.language) }
+    /// Testing aid: draw in this language whatever the setting says
+    static var testArabic: Bool?
+
+    static var isArabic: Bool { testArabic ?? isArabic(AppSettings.shared.language) }
 
     /// Arabic text with Western digits (0–9) for times and numbers; English keeps the user's region.
     static var locale: Locale {
@@ -291,6 +294,23 @@ private let arabicStrings: [String: String] = [
     "City not found. Try \"City, Country\".": "لم يتم العثور على المدينة. جرّب «المدينة، الدولة».",
     "Match System uses Arabic when your Mac is in Arabic, and English for any other language.":
         "«حسب النظام» يعرض العربية إذا كانت لغة جهازك العربية، والإنجليزية لأي لغة أخرى.",
+
+    // Salah progress and Now Playing (1.4.0)
+    "Prayed {0} of 5": "صلّيت {0} من 5",
+    "You can tick {0} once its time comes": "يمكنك تحديد {0} عند دخول وقتها",
+    "{0} prayed — click to undo": "صلّيت {0} — انقر للتراجع",
+    "Tick when you have prayed {0}": "حدّدها عندما تصلّي {0}",
+    "Your Salah today: {0}%": "صلاتك اليوم: {0}%",
+    "Your Salah that day: {0}%": "صلاتك في ذلك اليوم: {0}%",
+    "Now Playing": "قيد التشغيل",
+    "Nothing playing": "لا شيء قيد التشغيل",
+    "Play a video or music in any app or browser": "شغّل فيديو أو موسيقى في أي تطبيق أو متصفح",
+    "Live": "مباشر",
+    "Pause": "إيقاف مؤقت",
+    "Play": "تشغيل",
+    "Drag to move through the video or song": "اسحب للتنقل داخل الفيديو أو الأغنية",
+    "This app doesn't allow jumping": "هذا التطبيق لا يسمح بالتنقل",
+    "Now Playing isn't available on this Mac": "«قيد التشغيل» غير متاح على هذا الماك",
 
     // Calculation methods
     "Muslim World League": "رابطة العالم الإسلامي",

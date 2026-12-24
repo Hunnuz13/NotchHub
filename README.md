@@ -8,7 +8,8 @@
 <h1 align="center">NotchHub</h1>
 
 <p align="center">
-  Battery, CPU and RAM, the Hijri and Gregorian calendar, prayer times with the Athan, and clipboard history —<br>
+  Battery, CPU and RAM, the Hijri and Gregorian calendar, prayer times with the Athan and a Salah tracker,<br>
+  Play/Pause for whatever is playing, and clipboard history —<br>
   in one panel that opens from the top of your screen. For Mac and Windows, in English and Arabic.
 </p>
 
@@ -39,6 +40,7 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 - A month calendar you can switch between **Milady** (Gregorian) and **Hijri**, with the other calendar's day under each date.
 - **‹ ›** change the month; click the month name to jump to any month or year.
 - Click any day to see its full date in both calendars, and its prayer times. **↶ Today** brings you back.
+- A small dot on each day shows your Salah: **green** when you ticked all five prayers, **orange** when you ticked some.
 
 **Prayer Times**
 - Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha for your location, with a countdown to the next prayer.
@@ -46,6 +48,12 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 - For each prayer choose **Athan**, **Notify** or **Off**. Sunrise can notify you that Fajr time has ended.
 - An optional reminder 5–30 minutes before each prayer, and one switch to silence everything.
 - The **Makkah**, **Madinah** or **Al-Aqsa** Athan, built in — see [The Athan recordings](#the-athan-recordings).
+- **Salah tracker:** tick the circle next to each prayer once you have prayed it. Each of the five prayers is 20%, and the card shows how far you are that day — *Prayed 3 of 5 · 60%*. Click a past day in the calendar to see (or fix) its progress. A prayer can be ticked once its time has come; Sunrise is not counted.
+
+**Now Playing** — whatever is playing on your computer: a video in the browser (YouTube and others), Anghami, Spotify, Apple Music and other apps.
+- The title, the artist or channel, and the app that plays it.
+- One **Play / Pause** button (no next or previous).
+- A timeline like a video player's: drag it or click anywhere on it to jump; it shows the time played and the total length (**Live** for live streams).
 
 **Clipboard** — everything you copy (text and images), newest first. Copies that password managers mark as private are skipped.
 
@@ -89,6 +97,8 @@ While the Athan plays, the menu bar icon turns into a speaker.
 
 - **Calendar:** click **Milady** or **Hijri** to switch calendars, **‹ ›** to change month, the month name to pick a month or year, and any day to see its date and prayer times. **↶ Today** returns to today.
 - **Prayer alerts:** click the small icon next to a prayer's time to switch between 🔊 Athan → 🔔 Notify → 🔕 Off.
+- **Salah tracker:** click the circle at the end of a prayer's row when you have prayed it (click again to undo). Click a past day in the calendar to see or change that day.
+- **Now Playing:** click **▶ / ❚❚** to play or pause, and drag the timeline to jump. It works with any app that shows what it plays in macOS (browsers, Anghami, Spotify, Music…).
 - **Clipboard:**
   - Click an item to copy it again.
   - 📌 pins an item so it is never removed; ✕ deletes it.
@@ -158,6 +168,8 @@ When the Athan plays, the notification also has a **Stop Athan** button.
 
 - **Calendar:** click **Milady** or **Hijri** to switch calendars, **‹ ›** to change month, the month name to pick a month or year, and any day to see its date and prayer times. **↶ Today** returns to today.
 - **Prayer alerts:** click the small icon next to a prayer's time to switch between 🔊 Athan → 🔔 Notify → 🔕 Off.
+- **Salah tracker:** click the circle at the end of a prayer's row when you have prayed it (click again to undo). Click a past day in the calendar to see or change that day.
+- **Now Playing:** click **▶ / ❚❚** to play or pause, and drag the timeline to jump. It works with any app that shows up in Windows' media controls (the box above the volume slider): Chrome, Edge, Firefox, Anghami, Spotify and others.
 - **Clipboard:**
   - Click an item to copy it again.
   - 📌 pins an item so it is never removed; ✕ deletes it.
@@ -209,6 +221,38 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 ## Version history
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
+
+### 1.4.0 — 25 December 2026
+**New: Now Playing**
+- **Play / Pause whatever is playing.** A new **Now Playing** card shows the video or song playing on your computer — in the browser (YouTube and others), Anghami, Spotify, Apple Music and more — with its title, the artist or channel, and the app.
+- **A timeline like YouTube's.** Drag it or click anywhere on it to jump; it shows the time played and the total length, or **Live** for live streams.
+- Just Play / Pause — no next or previous.
+
+**Improved: Prayer Times — Salah tracker**
+- **Tick each prayer you have prayed.** A circle at the end of each prayer's row (Fajr, Dhuhr, Asr, Maghrib, Isha); it can be ticked once the prayer's time has come.
+- **See your progress.** Each prayer is 20%: *Prayed 3 of 5 · 60%*, with a bar that turns green at 100%.
+- **Past days too.** Click a day in the calendar to see its progress, or fix it. Each day in the calendar gets a dot: green for all five, orange for some.
+
+Mac and Windows, in English and Arabic. The panel is a little wider to fit the new card.
+
+<details>
+<summary><b>بالعربية</b></summary>
+<div dir="rtl">
+
+**جديد: قيد التشغيل**
+- **تشغيل / إيقاف مؤقت لأي شيء يعمل.** بطاقة جديدة «قيد التشغيل» تعرض الفيديو أو الأغنية التي تعمل على جهازك — في المتصفح (يوتيوب وغيره) أو أنغامي أو سبوتيفاي أو Apple Music وغيرها — مع العنوان واسم الفنان أو القناة والتطبيق.
+- **شريط زمني مثل يوتيوب.** اسحبه أو انقر على أي مكان فيه للانتقال؛ يعرض الوقت المنقضي والمدة الكاملة، أو «مباشر» للبث المباشر.
+- زر تشغيل / إيقاف مؤقت فقط، بدون التالي أو السابق.
+
+**تحسين: مواقيت الصلاة — متابعة الصلاة**
+- **حدّد كل صلاة صلّيتها.** دائرة في نهاية صف كل صلاة (الفجر، الظهر، العصر، المغرب، العشاء)، ويمكن تحديدها عند دخول وقتها.
+- **تابع تقدّمك.** كل صلاة 20%: «صلّيت 3 من 5 · 60%»، مع شريط يصبح أخضر عند 100%.
+- **الأيام السابقة أيضًا.** انقر على يوم في التقويم لترى تقدّمه أو تصحّحه. ولكل يوم في التقويم نقطة: خضراء للصلوات الخمس، وبرتقالية لبعضها.
+
+على الماك وويندوز، بالعربية والإنجليزية. اللوحة أعرض قليلًا لتتسع للبطاقة الجديدة.
+
+</div>
+</details>
 
 ### 1.3.0 — 21 December 2026
 **New**
@@ -266,9 +310,14 @@ NotchHub has no servers, no accounts and no tracking.
 - **Location** is used only to calculate prayer times. It comes from your computer's location services (Apple's on Mac, Microsoft's on Windows); on Mac, the name of your city is looked up through Apple.
 - **City search** sends the city name you type to Apple (Mac) or to the free [Open-Meteo](https://open-meteo.com/) geocoding service (Windows).
 - **Check for Updates** asks GitHub for the latest release only when you click it, and downloads it from GitHub if it is newer; nothing about you is sent.
-- **Clipboard history and settings** are stored only on your computer: `~/Library/Application Support/NotchHub` and the app's preferences on Mac, `%APPDATA%\NotchHub` on Windows.
+- **Now Playing** is read from your computer and stays on it; nothing about what you play is sent anywhere.
+- **Salah tracker, clipboard history and settings** are stored only on your computer: `~/Library/Application Support/NotchHub` and the app's preferences on Mac, `%APPDATA%\NotchHub` on Windows (the Salah ticks in `salah.json`).
 
 The Hijri date follows the Umm al-Qura calendar.
+
+## Open-source parts
+
+On Mac, Now Playing uses the [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg and contributors (BSD 3-Clause License, in `macOS/ThirdParty/mediaremote-adapter`). Since macOS 15.4, Apple lets only its own programs read what is playing; the adapter does it through the system's own Perl. A future macOS update could stop it from working until NotchHub is updated — the card then says Now Playing isn't available.
 
 ## Build it yourself
 

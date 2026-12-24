@@ -86,6 +86,7 @@ struct PanelView: View {
             BatterySection().frame(width: 240)
             TimeDateSection().frame(width: 250)
             PrayerSection().frame(width: 256)
+            NowPlayingSection().frame(width: 200)
             ClipboardSection().frame(maxWidth: .infinity)
         }
         .padding(.top, notchHeight + 6)
@@ -656,6 +657,7 @@ struct MonthCalendar: View {
     let system: CalendarSystem
     let hijriOffset: Int
     @ObservedObject var ui: CalendarUIState
+    @ObservedObject var log = SalahLog.shared
 
     private var cal: Calendar { Lang.calendar }
 
@@ -771,12 +773,30 @@ struct MonthCalendar: View {
         .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
             .strokeBorder(isToday ? Color.white.opacity(0.9) : Palette.prayer, lineWidth: 1.5)
             .opacity(isSelected ? 1 : 0))
+        .overlay(alignment: .topTrailing) { salahDot(day, isToday: isToday) }
         .contentShape(Rectangle())
         .onTapGesture {
             ui.selected = isSelected || isToday ? nil : cal.startOfDay(for: day)
         }
         .help("\(day.formatted(Date.FormatStyle(date: .complete, time: .omitted).locale(Lang.locale)))\n"
-              + h.bothLanguages)
+              + h.bothLanguages + salahHelp(day))
+    }
+
+    /// Green when all five prayers were ticked that day, orange when some were
+    @ViewBuilder private func salahDot(_ day: Date, isToday: Bool) -> some View {
+        let n = log.count(on: day)
+        if n > 0 {
+            Circle()
+                .fill(n == 5 ? Palette.green : Palette.orange)
+                .overlay(Circle().strokeBorder(isToday ? Color.white : .clear, lineWidth: 0.8))
+                .frame(width: 4.5, height: 4.5)
+                .offset(x: -1.5, y: 1.5)
+        }
+    }
+
+    private func salahHelp(_ day: Date) -> String {
+        let n = log.count(on: day)
+        return n > 0 ? "\n" + L("Prayed {0} of 5", "\(n)") + " · \(n * 20)%" : ""
     }
 }
 
@@ -786,6 +806,7 @@ struct PrayerSection: View {
     @ObservedObject var athan = AthanPlayer.shared
     @ObservedObject var reminder = PrayerReminder.shared
     @ObservedObject var calendar = CalendarUIState.shared
+    @ObservedObject var log = SalahLog.shared
 
     var body: some View {
         Card(title: L("Prayer Times"), symbol: "moon.stars.fill", trailing: {
@@ -818,12 +839,25 @@ struct PrayerSection: View {
                                 .padding(.bottom, 4)
                         }
 
+                        // Salah progress of the day shown (today or a past day); none for days ahead
+                        let day = otherDay ?? ctx.date
+                        let notAhead = Calendar.current.startOfDay(for: day) <= Calendar.current.startOfDay(for: ctx.date)
+                        if notAhead {
+                            SalahProgress(count: log.count(on: day), isToday: otherDay == nil)
+                                .padding(.bottom, 3)
+                        }
+
                         ForEach(Prayer.allCases) { p in
                             PrayerRow(prayer: p, time: times[p],
                                       isNext: otherDay == nil && p == schedule.next
                                         && Calendar.current.isDate(schedule.nextTime, inSameDayAs: ctx.date),
                                       isPast: otherDay == nil && (times[p] ?? .distantFuture) < ctx.date,
-                                      mode: settings.alertMode(p), alertsOn: settings.remindersEnabled)
+                                      mode: settings.alertMode(p), alertsOn: settings.remindersEnabled,
+                                      tick: SalahLog.prayers.contains(p) && notAhead
+                                        ? SalahTick(done: log.isDone(p, on: day),
+                                                    enabled: SalahLog.canTick(p, day: day, time: times[p], now: ctx.date),
+                                                    toggle: { log.toggle(p, on: day) })
+                                        : nil)
                         }
                     } else {
                         Text(location.status.isEmpty ? L("Waiting for your location…") : L(location.status))
@@ -930,42 +964,134 @@ struct PrayerRow: View {
     let isPast: Bool
     let mode: AlertMode
     let alertsOn: Bool
+    /// The "prayed" checkbox; nil for Sunrise and for days ahead
+    var tick: SalahTick? = nil
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: prayer.symbol)
-                .font(.system(size: 10.5, weight: .medium))
-                .frame(width: 16)
-                .foregroundStyle(isNext ? Palette.prayer : .secondary)
-            Text(prayer.name).font(.system(size: 12, weight: isNext ? .semibold : .regular))
-            if !Lang.isArabic {
-                Text(prayer.arabic).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            if alertsOn {
-                Button { AppSettings.shared.cycleAlertMode(for: prayer) } label: {
-                    Image(systemName: mode.symbol)
-                        .font(.system(size: 9))
-                        .foregroundStyle(mode == .off ? Color.secondary.opacity(0.6) : Palette.prayer)
-                        .frame(width: 16, height: 16)
-                        .contentShape(Rectangle())
+        HStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: prayer.symbol)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .frame(width: 16)
+                    .foregroundStyle(isNext ? Palette.prayer : .secondary)
+                Text(prayer.name).font(.system(size: 12, weight: isNext ? .semibold : .regular))
+                if !Lang.isArabic {
+                    Text(prayer.arabic).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .help(L("{0}: {1} — click to change", prayer.name, mode.title))
+                Spacer(minLength: 2)
+                if alertsOn {
+                    Button { AppSettings.shared.cycleAlertMode(for: prayer) } label: {
+                        Image(systemName: mode.symbol)
+                            .font(.system(size: 9))
+                            .foregroundStyle(mode == .off ? Color.secondary.opacity(0.6) : Palette.prayer)
+                            .frame(width: 16, height: 16)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L("{0}: {1} — click to change", prayer.name, mode.title))
+                }
+                Group {
+                    if let time { Text(time, format: .dateTime.hour().minute()) } else { Text("—") }
+                }
+                .font(.system(size: 12, weight: isNext ? .semibold : .medium))
+                .monospacedDigit()
             }
+            .lineLimit(1)
+            .opacity(isPast && !isNext ? 0.5 : 1)
+
+            // Same width on every row, so the times line up
             Group {
-                if let time { Text(time, format: .dateTime.hour().minute()) } else { Text("—") }
+                if let tick {
+                    SalahCheckbox(prayer: prayer, tick: tick)
+                } else {
+                    Color.clear
+                }
             }
-            .font(.system(size: 12, weight: isNext ? .semibold : .medium))
-            .monospacedDigit()
+            .frame(width: 16, height: 16)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
-        .opacity(isPast && !isNext ? 0.5 : 1)
+        .padding(.leading, 7)
+        .padding(.trailing, 5)
+        .padding(.vertical, 3.5)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(isNext ? Palette.prayer.opacity(0.16) : .clear)
         )
+    }
+}
+
+// MARK: - Salah progress
+
+struct SalahTick {
+    let done: Bool
+    let enabled: Bool
+    let toggle: () -> Void
+}
+
+/// A round checkbox: ticked when the prayer was prayed.
+struct SalahCheckbox: View {
+    let prayer: Prayer
+    let tick: SalahTick
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        Button(action: tick.toggle) {
+            ZStack {
+                Circle()
+                    .fill(tick.done ? Palette.green : (hover.on && tick.enabled ? Palette.green.opacity(0.15) : .clear))
+                Circle()
+                    .strokeBorder(tick.done ? Palette.green : Color.secondary.opacity(tick.enabled ? 0.7 : 0.3),
+                                  lineWidth: 1.4)
+                if tick.done {
+                    Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(.white)
+                }
+            }
+            .frame(width: 15, height: 15)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(!tick.enabled)
+        .onHover { hover.on = $0 }
+        .animation(.easeOut(duration: 0.15), value: tick.done)
+        .help(!tick.enabled ? L("You can tick {0} once its time comes", prayer.name)
+              : tick.done ? L("{0} prayed — click to undo", prayer.name)
+              : L("Tick when you have prayed {0}", prayer.name))
+    }
+}
+
+/// "Prayed 3 of 5 ━━━━━━━── 60%"
+struct SalahProgress: View {
+    let count: Int
+    let isToday: Bool
+
+    var body: some View {
+        let percent = count * 20
+        let color = count == 5 ? Palette.green : Palette.prayer
+        HStack(spacing: 6) {
+            Image(systemName: count == 5 ? "checkmark.seal.fill" : "checkmark.circle")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(color)
+            Text(L("Prayed {0} of 5", "\(count)"))
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .fixedSize()
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.track)
+                    Capsule().fill(color).frame(width: g.size.width * CGFloat(percent) / 100)
+                }
+            }
+            .frame(height: 5)
+            .animation(.easeOut(duration: 0.3), value: percent)
+            Text(verbatim: "\(percent)%")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .frame(minWidth: 30, alignment: .trailing)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.row))
+        .help(isToday ? L("Your Salah today: {0}%", "\(percent)") : L("Your Salah that day: {0}%", "\(percent)"))
     }
 }
 

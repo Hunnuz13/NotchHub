@@ -361,12 +361,24 @@ public sealed class TimeDateCard
         big.HorizontalAlignment = little.HorizontalAlignment = HorizontalAlignment.Center;
         var stack = U.V(0, big, little);
         stack.VerticalAlignment = VerticalAlignment.Center;
+        // Green when all five prayers were ticked that day, orange when some were
+        int prayed = day.Date <= now.Date ? SalahLog.Count(day) : 0;
+        var content = new Grid();
+        content.Children.Add(stack);
+        if (prayed > 0)
+            content.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 4.5, Height = 4.5, Fill = prayed == 5 ? Pal.Green : Pal.Orange,
+                Stroke = isToday ? Pal.White : null, StrokeThickness = 0.8,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1.5, 1.5, 0),
+            });
+        string salah = prayed > 0 ? $"\n{L("Prayed {0} of 5", prayed.ToString())} · {prayed * 20}%" : "";
 
-        var cell = U.Button(stack, () =>
+        var cell = U.Button(content, () =>
         {
             CalendarState.Selected = isSelected || isToday ? null : day.Date;
             CalendarState.Notify();
-        }, $"{day:D}\n{h.BothLanguages}", isToday ? Pal.Prayer : Pal.Clear, isToday ? Pal.Prayer : Pal.RowHover, 5);
+        }, $"{day:D}\n{h.BothLanguages}{salah}", isToday ? Pal.Prayer : Pal.Clear, isToday ? Pal.Prayer : Pal.RowHover, 5);
         cell.Height = height - 1;
         cell.Margin = new Thickness(1, 0, 1, 1);
         if (isSelected)
@@ -403,7 +415,9 @@ public sealed class PrayerCard
         var s = AppSettings.S;
         var modes = string.Join(",", Enum.GetValues<Prayer>().Select(p => s.AlertModeFor(p)));
         var r = PrayerReminder.Shared;
-        return $"{now:yyyyMMdd}|{loc}|{sc?.Next}|{sc?.NextTime:HHmm}|{CalendarState.Selected:yyyyMMdd}|{modes}|{s.RemindersEnabled}|{s.AthanVoice}|" +
+        var shown = CalendarState.Selected ?? now.Date;
+        var ticks = string.Concat(SalahLog.Prayers.Select(p => SalahLog.IsDone(p, shown) ? "1" : "0"));
+        return $"{now:yyyyMMdd}|{loc}|{sc?.Next}|{sc?.NextTime:HHmm}|{CalendarState.Selected:yyyyMMdd}|{ticks}|{modes}|{s.RemindersEnabled}|{s.AthanVoice}|" +
                $"{s.Method}|{s.HanafiAsr}|{s.HijriOffset}|{r.Banner?.Title}|{AthanPlayer.Shared.IsPlaying}|{LocationService.Shared.Status}|{Pal.Dark}|{Lang.IsArabic}";
     }
 
@@ -448,11 +462,19 @@ public sealed class PrayerCard
         if (top is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 0, 6);
         body.Children.Add(top);
 
+        // Salah progress of the day shown (today or a past day); none for days ahead
+        var shown = otherDay ?? now.Date;
+        bool notAhead = shown.Date <= now.Date;
+        if (notAhead) body.Children.Add(Progress(SalahLog.Count(shown), otherDay == null));
+
         foreach (var p in Enum.GetValues<Prayer>())
         {
             bool isNext = otherDay == null && p == schedule.Next && schedule.NextTime.Date == now.Date;
             bool isPast = otherDay == null && times.TryGetValue(p, out var tp) && tp < now;
-            body.Children.Add(Row(p, times.TryGetValue(p, out var t) ? t : null, isNext, isPast));
+            DateTime? time = times.TryGetValue(p, out var t) ? t : null;
+            UIElement? check = notAhead && SalahLog.Prayers.Contains(p)
+                ? Check(p, shown, SalahLog.IsDone(p, shown), SalahLog.CanTick(p, shown, time, now)) : null;
+            body.Children.Add(Row(p, time, isNext, isPast, check));
         }
         Root.Content = U.Card(L("Prayer Times"), "\u262A", body, trailing);
     }
@@ -512,12 +534,74 @@ public sealed class PrayerCard
         };
     }
 
-    static UIElement Row(Prayer p, DateTime? time, bool isNext, bool isPast)
+    /// "✓ Prayed 3 of 5 ━━━━━━── 60%"
+    static UIElement Progress(int count, bool isToday)
+    {
+        int percent = count * 20;
+        var color = count == 5 ? Pal.Green : Pal.Prayer;
+        var label = U.H(6, U.Sym(count == 5 ? "\u2714" : "\u2713", 10, color),
+                        U.T(L("Prayed {0} of 5", count.ToString()), 10, Pal.Text, FontWeights.SemiBold));
+        double f = percent / 100.0;
+        var bar = new Grid { Height = 5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 6, 0) };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.0001, f), GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.0001, 1 - f), GridUnitType.Star) });
+        var track = new Border { Background = Pal.Track, CornerRadius = new CornerRadius(2.5) };
+        Grid.SetColumnSpan(track, 2);
+        bar.Children.Add(track);
+        if (percent > 0) bar.Children.Add(new Border { Background = color, CornerRadius = new CornerRadius(2.5) });
+        var pct = U.T($"{percent}%", 10, color, FontWeights.Bold, digits: true);
+        pct.MinWidth = 30;
+        pct.TextAlignment = TextAlignment.Right;
+
+        var g = new Grid();
+        foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        Grid.SetColumn(bar, 1);
+        Grid.SetColumn(pct, 2);
+        g.Children.Add(label); g.Children.Add(bar); g.Children.Add(pct);
+        return new Border
+        {
+            Child = g, Background = Pal.Row, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 4),
+            Margin = new Thickness(0, 0, 0, 3),
+            ToolTip = isToday ? L("Your Salah today: {0}%", percent.ToString()) : L("Your Salah that day: {0}%", percent.ToString()),
+        };
+    }
+
+    /// A round checkbox: ticked when the prayer was prayed
+    static UIElement Check(Prayer p, DateTime day, bool done, bool enabled)
+    {
+        var mark = U.T(done ? "\u2713" : "", 9.5, Pal.White, FontWeights.Bold);
+        mark.HorizontalAlignment = HorizontalAlignment.Center;
+        mark.Margin = new Thickness(0, -1, 0, 0);
+        var box = new Border
+        {
+            Width = 15, Height = 15, CornerRadius = new CornerRadius(7.5), BorderThickness = new Thickness(1.4),
+            BorderBrush = done ? Pal.Green : enabled ? Pal.Text2 : Pal.Text3, Background = done ? Pal.Green : Pal.Clear,
+            Child = mark, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Opacity = enabled || done ? 1 : 0.6,
+        };
+        if (!enabled)
+        {
+            box.ToolTip = L("You can tick {0} once its time comes", p.Name());
+            return box;
+        }
+        box.Cursor = System.Windows.Input.Cursors.Hand;
+        box.ToolTip = done ? L("{0} prayed — click to undo", p.Name()) : L("Tick when you have prayed {0}", p.Name());
+        var soft = Pal.A(Pal.GreenC, 40);
+        box.MouseEnter += (_, _) => { if (!done) box.Background = soft; };
+        box.MouseLeave += (_, _) => { if (!done) box.Background = Pal.Clear; };
+        box.MouseLeftButtonDown += (_, e) => e.Handled = true;
+        box.MouseLeftButtonUp += (_, e) => { e.Handled = true; SalahLog.Toggle(p, day); };
+        return box;
+    }
+
+    static UIElement Row(Prayer p, DateTime? time, bool isNext, bool isPast, UIElement? check)
     {
         var s = AppSettings.S;
         var g = new Grid();
-        foreach (var w in new[] { new GridLength(20), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+        foreach (var w in new[] { new GridLength(20), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, new GridLength(22) })
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        double dim = isPast && !isNext ? 0.5 : 1;
         var glyph = U.Sym(p.Glyph(), 10.5, isNext ? Pal.Prayer : Pal.Text2);
         var name = U.T(p.Name(), 12, Pal.Text, isNext ? FontWeights.SemiBold : FontWeights.Normal);
         // In Arabic the name already is the Arabic one
@@ -535,19 +619,213 @@ public sealed class PrayerCard
             g.Children.Add(bell);
         }
         var t = U.T(time?.ToString("t") ?? "—", 12, Pal.Text, isNext ? FontWeights.SemiBold : FontWeights.Medium, digits: true);
-        t.MinWidth = 62;
+        t.MinWidth = 58;
         t.TextAlignment = TextAlignment.Right;
         Grid.SetColumn(t, 4);
         g.Children.Add(t);
+        // Past prayers are dimmed; the checkbox stays clear
+        foreach (UIElement child in g.Children) child.Opacity = dim;
+        if (check != null)
+        {
+            Grid.SetColumn(check, 5);
+            if (check is FrameworkElement cf) cf.Margin = new Thickness(6, 0, 0, 0);
+            g.Children.Add(check);
+        }
         return new Border
         {
-            Child = g, Padding = new Thickness(7, 3.5, 7, 3.5), CornerRadius = new CornerRadius(7),
-            Background = isNext ? Pal.PrayerSoft : Pal.Clear, Opacity = isPast && !isNext ? 0.5 : 1, Margin = new Thickness(0, 0, 0, 1),
+            Child = g, Padding = new Thickness(7, 3, 5, 3), CornerRadius = new CornerRadius(7),
+            Background = isNext ? Pal.PrayerSoft : Pal.Clear, Margin = new Thickness(0, 0, 0, 1),
         };
     }
 
     public static Border Pill(string text, Action onClick) =>
         U.Button(U.T(text, 10.5, Pal.Text, FontWeights.Medium), onClick, null, Pal.Row, Pal.RowHover, 6, new Thickness(8, 3, 8, 4));
+}
+
+// MARK: - Now Playing
+
+public sealed class NowPlayingCard
+{
+    public ContentControl Root { get; } = new();
+    static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    NowPlayingInfo? info;
+    TextBlock? elapsed;
+    Grid? bar;
+    Border? fill;
+    System.Windows.Shapes.Ellipse? knob;
+    double? dragging;
+    bool hovering, pending;
+
+    public void Rebuild()
+    {
+        // Keep the timeline still while it is being dragged; show the new state afterwards
+        if (dragging != null) { pending = true; return; }
+        pending = false;
+        hovering = false;
+        info = NowPlaying.Shared.Current;
+        elapsed = null; bar = null; fill = null; knob = null;
+        Root.Content = U.Card(L("Now Playing"), "\u25B6", info is { } i ? Playing(i) : Nothing());
+    }
+
+    public void Tick(DateTime now)
+    {
+        if (info is not { } i || dragging != null) return;
+        double pos = i.Position(now);
+        if (elapsed != null) elapsed.Text = Time(pos);
+        if (i.Duration > 0) SetFraction(pos / i.Duration);
+    }
+
+    static string Time(double s)
+    {
+        int t = (int)Math.Floor(s);
+        return t >= 3600 ? $"{t / 3600}:{t / 60 % 60:00}:{t % 60:00}" : $"{t / 60}:{t % 60:00}";
+    }
+
+    UIElement Nothing()
+    {
+        var np = NowPlaying.Shared;
+        var icon = U.Sym(np.Available ? "\u266B" : "\u26A0", 26, Pal.Text3);
+        var title = U.T(np.Available ? L("Nothing playing") : L("Now Playing isn't available on this PC"), 11.5, Pal.Text2, FontWeights.SemiBold);
+        title.TextWrapping = TextWrapping.Wrap;
+        title.TextAlignment = TextAlignment.Center;
+        var stack = U.V(6, icon, title);
+        if (np.Available)
+        {
+            var hint = U.T(L("Play a video or music in any app or browser"), 10, Pal.Text3);
+            hint.TextWrapping = TextWrapping.Wrap;
+            hint.TextAlignment = TextAlignment.Center;
+            stack.Children.Add(hint.M(0, 6, 0, 0));
+        }
+        foreach (FrameworkElement e in stack.Children) e.HorizontalAlignment = HorizontalAlignment.Center;
+        stack.VerticalAlignment = VerticalAlignment.Center;
+        return stack;
+    }
+
+    UIElement Playing(NowPlayingInfo i)
+    {
+        var g = new Grid();
+        foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+            g.RowDefinitions.Add(new RowDefinition { Height = h });
+
+        var top = new StackPanel();
+        if (i.App.Length > 0) top.Children.Add(U.T(i.App, 10, Pal.Text2, FontWeights.Medium).M(0, 0, 0, 6));
+        var title = U.T(i.Title, 13, Pal.Text, FontWeights.SemiBold);
+        title.TextWrapping = TextWrapping.Wrap;
+        title.MaxHeight = 54;   // three lines
+        title.ToolTip = i.Title;
+        top.Children.Add(title);
+        if (i.Artist.Length > 0) top.Children.Add(U.T(i.Artist, 11, Pal.Text2).M(0, 2, 0, 0));
+        g.Children.Add(top);
+
+        // Play / Pause
+        var glyph = new TextBlock
+        {
+            Text = i.Playing ? "\uE769" : "\uE768", FontFamily = Icons, FontSize = 17, Foreground = Pal.White,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(i.Playing ? 0 : 2, 0, 0, 0),
+        };
+        var button = U.Button(glyph, NowPlaying.Shared.PlayPause, i.Playing ? L("Pause") : L("Play"), Pal.Prayer, Pal.PrayerHover, 22);
+        button.Width = button.Height = 44;
+        button.HorizontalAlignment = HorizontalAlignment.Center;
+        button.Margin = new Thickness(0, 6, 0, 8);
+        if (!i.CanPlayPause) { button.IsEnabled = false; button.Opacity = 0.4; button.IsHitTestVisible = false; }
+        Grid.SetRow(button, 2);
+        g.Children.Add(button);
+
+        UIElement timeline = i.Duration > 0 ? Timeline(i) : Live(i);
+        Grid.SetRow(timeline, 3);
+        g.Children.Add(timeline);
+        return g;
+    }
+
+    UIElement Live(NowPlayingInfo i)
+    {
+        var dot = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Fill = Pal.Red, VerticalAlignment = VerticalAlignment.Center };
+        elapsed = U.T(Time(i.Position(DateTime.Now)), 9.5, Pal.Text2, FontWeights.Medium, digits: true);
+        var row = U.Spread(U.H(4, dot, U.T(L("Live"), 10, Pal.Text2, FontWeights.SemiBold)), elapsed);
+        row.FlowDirection = FlowDirection.LeftToRight;
+        return row;
+    }
+
+    /// A timeline you can click or drag to jump to any point, like a video player's
+    UIElement Timeline(NowPlayingInfo i)
+    {
+        double pos = i.Position(DateTime.Now);
+        bar = new Grid { Height = 4, VerticalAlignment = VerticalAlignment.Center };
+        bar.ColumnDefinitions.Add(new ColumnDefinition());
+        bar.ColumnDefinitions.Add(new ColumnDefinition());
+        var track = new Border { Background = Pal.Track, CornerRadius = new CornerRadius(3) };
+        Grid.SetColumnSpan(track, 2);
+        fill = new Border { Background = Pal.Prayer, CornerRadius = new CornerRadius(3) };
+        knob = new System.Windows.Shapes.Ellipse
+        {
+            Width = 12, Height = 12, Fill = Pal.Prayer, Stroke = Pal.White, StrokeThickness = 1.5,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, -4, -6, -4), Visibility = Visibility.Hidden,
+        };
+        bar.Children.Add(track); bar.Children.Add(fill); bar.Children.Add(knob);
+        SetFraction(pos / i.Duration);
+
+        var hit = new Grid { Height = 14, Background = Pal.Clear, Cursor = i.CanSeek ? System.Windows.Input.Cursors.Hand : null };
+        hit.Children.Add(bar);
+        hit.ToolTip = i.CanSeek ? L("Drag to move through the video or song") : L("This app doesn't allow jumping");
+        if (i.CanSeek)
+        {
+            double F(System.Windows.Input.MouseEventArgs e) => hit.ActualWidth > 0 ? Math.Clamp(e.GetPosition(hit).X / hit.ActualWidth, 0, 1) : 0;
+            hit.MouseEnter += (_, _) => { hovering = true; Highlight(); };
+            hit.MouseLeave += (_, _) => { hovering = false; Highlight(); };
+            hit.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                hit.CaptureMouse();
+                Drag(F(e), i);
+            };
+            hit.MouseMove += (_, e) => { if (hit.IsMouseCaptured) Drag(F(e), i); };
+            hit.MouseLeftButtonUp += (_, e) =>
+            {
+                if (!hit.IsMouseCaptured) return;
+                e.Handled = true;
+                double f = F(e);
+                hit.ReleaseMouseCapture();
+                dragging = null;
+                Highlight();
+                NowPlaying.Shared.Seek(f * i.Duration);
+                if (pending) Rebuild();
+            };
+            hit.LostMouseCapture += (_, _) => { if (dragging != null) { dragging = null; Highlight(); if (pending) Rebuild(); } };
+        }
+
+        elapsed = U.T(Time(pos), 9.5, Pal.Text2, FontWeights.Medium, digits: true);
+        var times = U.Spread(elapsed, U.T(Time(i.Duration), 9.5, Pal.Text2, FontWeights.Medium, digits: true));
+        var stack = U.V(3, hit, times);
+        // A timeline runs left to right in every language
+        stack.FlowDirection = FlowDirection.LeftToRight;
+        return stack;
+    }
+
+    void Drag(double f, NowPlayingInfo i)
+    {
+        dragging = f;
+        SetFraction(f);
+        if (elapsed != null) elapsed.Text = Time(f * i.Duration);
+        Highlight();
+    }
+
+    void Highlight()
+    {
+        bool on = hovering || dragging != null;
+        if (bar != null) bar.Height = on ? 6 : 4;
+        if (knob != null) knob.Visibility = on ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    void SetFraction(double f)
+    {
+        if (bar == null || fill == null) return;
+        f = Math.Clamp(f, 0, 1);
+        bar.ColumnDefinitions[0].Width = new GridLength(Math.Max(0.0001, f), GridUnitType.Star);
+        bar.ColumnDefinitions[1].Width = new GridLength(Math.Max(0.0001, 1 - f), GridUnitType.Star);
+        fill.Visibility = f > 0.002 ? Visibility.Visible : Visibility.Hidden;
+    }
 }
 
 // MARK: - Clipboard

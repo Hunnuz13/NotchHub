@@ -8,7 +8,7 @@ set -e
 cd "$(dirname "$0")"
 APP=build/NotchHub.app
 MIN_MACOS=13.0
-VERSION=${VERSION:-1.3.0}
+VERSION=${VERSION:-1.4.0}
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj
@@ -25,6 +25,36 @@ rm -rf build/obj
 cp "Resources/Icon/AppIcon-${ICON:-dark}.icns" "$APP/Contents/Resources/AppIcon.icns"
 # The built-in Athan recordings (makkah, madinah, aqsa, makkah_fajr)
 cp -R Resources/Adhan "$APP/Contents/Resources/"
+
+# Now Playing: the MediaRemote Adapter (BSD 3-Clause, ThirdParty/mediaremote-adapter). The system's
+# /usr/bin/perl loads this framework, so it is bundled but not linked.
+MRA=ThirdParty/mediaremote-adapter
+FW="$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
+mkdir -p "$FW/Versions/A/Resources"
+clang -dynamiclib -fobjc-arc -fvisibility=default -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=$MIN_MACOS \
+  -I$MRA/include -I$MRA/src $MRA/src/adapter/*.m $MRA/src/private/*.m $MRA/src/utility/*.m \
+  -framework Foundation -framework AppKit -framework UniformTypeIdentifiers \
+  -install_name @rpath/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter \
+  -o "$FW/Versions/A/MediaRemoteAdapter"
+ln -s A "$FW/Versions/Current"
+ln -s Versions/Current/MediaRemoteAdapter "$FW/MediaRemoteAdapter"
+ln -s Versions/Current/Resources "$FW/Resources"
+cat > "$FW/Versions/A/Resources/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>MediaRemoteAdapter</string>
+  <key>CFBundleIdentifier</key><string>com.vandenbe.MediaRemoteAdapter</string>
+  <key>CFBundleName</key><string>MediaRemoteAdapter</string>
+  <key>CFBundlePackageType</key><string>FMWK</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleVersion</key><string>0.1.0</string>
+</dict>
+</plist>
+PLIST
+codesign --force --sign - "$FW"
+cp $MRA/bin/mediaremote-adapter.pl "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

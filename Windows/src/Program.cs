@@ -36,6 +36,7 @@ public sealed class App : Application
         var panel = new PanelWindow();
         LocationService.Shared.Start();
         PrayerReminder.Shared.Start();
+        NowPlaying.Shared.Start();
         SetupTray(panel);
         if (e.Args.Contains("--updated"))   // started by the setup after an update
         {

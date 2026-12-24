@@ -12,6 +12,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsItem: NSMenuItem!
     private var quitItem: NSMenuItem!
 
+    func applicationWillTerminate(_ notification: Notification) {
+        NowPlaying.shared.stop()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppSettings.shared.applyTheme()
         _ = ClipboardStore.shared
@@ -27,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LocationProvider.shared.start()
         SystemMonitor.shared.startPowerWatch()
         PrayerReminder.shared.start()
+        NowPlaying.shared.start()
         setupStatusItem()
         setupEditMenu()
         // Opened again by Check for Updates: say so in the notch
@@ -43,6 +48,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let i = CommandLine.arguments.firstIndex(of: "--scroll"), i + 1 < CommandLine.arguments.count,
                let y = Double(CommandLine.arguments[i + 1]) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { SettingsWindowController.scroll(to: y) }
+            }
+        }
+        // Testing aid: --render-panel FILE.png draws the open panel into an image and quits
+        // (with --render-arabic, --render-dark, --render-salah for sample ticks kept in memory only)
+        if let i = CommandLine.arguments.firstIndex(of: "--render-panel"), i + 1 < CommandLine.arguments.count {
+            let args = CommandLine.arguments
+            if args.contains("--render-arabic") { Lang.testArabic = true }
+            if args.contains("--render-english") { Lang.testArabic = false }
+            if args.contains("--render-salah") {
+                let cal = Calendar.current
+                func k(_ back: Int) -> String { SalahLog.key(cal.date(byAdding: .day, value: -back, to: Date())!) }
+                SalahLog.shared.showSample([k(0): ["fajr", "dhuhr"], k(1): ["fajr", "dhuhr", "asr", "maghrib", "isha"],
+                                            k(2): ["fajr", "asr", "isha"], k(3): ["fajr", "dhuhr", "asr", "maghrib", "isha"],
+                                            k(5): ["maghrib"]])
+            }
+            let path = args[i + 1], dark = args.contains("--render-dark")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                MainActor.assumeIsolated { Self.renderPanel(to: path, dark: dark) }
+                exit(0)
             }
         }
         // Testing aid: start "Check for Updates" right away
@@ -112,6 +136,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// NotchHub has no menu bar of its own, but ⌘X, ⌘C, ⌘V, ⌘A and ⌘Z in text fields
     /// (such as the city search in Settings) only work through an Edit menu.
+    /// Testing aid: the panel at its narrowest design width, drawn at 2× into a PNG
+    @MainActor private static func renderPanel(to path: String, dark: Bool) {
+        let view = PanelView(notchHeight: 0, sideInset: 14)
+            .environment(\.locale, Lang.locale)
+            .environment(\.layoutDirection, Lang.layoutDirection)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .frame(width: NotchLayout.minDesignWidth, height: NotchLayout.contentHeight)
+            .background(Palette.panel)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        var cg: CGImage?
+        NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance { cg = renderer.cgImage }
+        guard let cg, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: URL(fileURLWithPath: path))
+    }
+
     private func setupEditMenu() {
         let main = NSMenu()
         let editItem = NSMenuItem()
