@@ -56,6 +56,7 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 - The title, the artist or channel, and the app that plays it.
 - One **Play / Pause** button (no next or previous).
 - A timeline like a video player's: drag it or click anywhere on it to jump; it shows the time played and the total length (**Live** for live streams).
+- **Apps that don't share what they play** — such as the Anghami app on Mac — still show up: the card shows the app, **Playing sound**, and an **Open** button. Its **⏯** button presses your keyboard's Play/Pause key for that app. On Mac this needs the **Accessibility** permission for NotchHub (and for Anghami, which uses it to listen to the ⏯ key); the card shows how to allow it.
 
 **Clipboard** — everything you copy (text and images), newest first. Copies that password managers mark as private are skipped.
 
@@ -224,6 +225,22 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
 
+### 1.4.2 — 25 December 2026
+**Improved: Now Playing on Mac**
+- **The Anghami app shows up.** It doesn't tell macOS which song it plays, so before the card stayed empty. Now it shows **Anghami · Playing sound** with an **Open Anghami** button — and the same for any other app that plays sound without sharing it.
+- **⏯ for those apps:** the Play/Pause button presses your keyboard's ⏯ key for the app. It needs the **Accessibility** permission for NotchHub (and for Anghami); the card shows how to allow it.
+
+<details>
+<summary><b>بالعربية</b></summary>
+<div dir="rtl">
+
+**تحسين: «قيد التشغيل» على الماك**
+- **تطبيق أنغامي يظهر الآن.** لا يخبر أنغامي نظام macOS باسم الأغنية، لذلك كانت البطاقة فارغة من قبل. الآن تعرض **أنغامي · يتم تشغيل صوت** مع زر **فتح أنغامي** — وكذلك أي تطبيق آخر يشغّل صوتًا دون مشاركته.
+- **⏯ لهذه التطبيقات:** زر التشغيل / الإيقاف المؤقت يضغط زر ⏯ في لوحة المفاتيح نيابةً عنك. يحتاج إلى إذن **تسهيلات الاستخدام** لـ NotchHub (ولأنغامي)، وتوضّح البطاقة كيفية السماح به.
+
+</div>
+</details>
+
 ### 1.4.1 — 25 December 2026
 **Improved**
 - **CPU, RAM and Battery in one card.** The new **System** card shows three rings side by side — CPU, RAM and Battery — with the battery details as tiles below.
@@ -336,7 +353,7 @@ NotchHub has no servers, no accounts and no tracking.
 - **Location** is used only to calculate prayer times. It comes from your computer's location services (Apple's on Mac, Microsoft's on Windows); on Mac, the name of your city is looked up through Apple.
 - **City search** sends the city name you type to Apple (Mac) or to the free [Open-Meteo](https://open-meteo.com/) geocoding service (Windows).
 - **Check for Updates** asks GitHub for the latest release only when you click it, and downloads it from GitHub if it is newer; nothing about you is sent.
-- **Now Playing** is read from your computer and stays on it; nothing about what you play is sent anywhere.
+- **Now Playing** is read from your computer and stays on it; nothing about what you play is sent anywhere. On Mac, the **Accessibility** permission is used only to press the ⏯ key for apps that don't share what they play.
 - **Salah tracker, clipboard history and settings** are stored only on your computer: `~/Library/Application Support/NotchHub` and the app's preferences on Mac, `%APPDATA%\NotchHub` on Windows (the Salah ticks in `salah.json`).
 
 The Hijri date follows the Umm al-Qura calendar.

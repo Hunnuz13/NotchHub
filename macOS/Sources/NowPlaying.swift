@@ -1,4 +1,6 @@
 import AppKit
+import ApplicationServices
+import CoreAudio
 import SwiftUI
 
 /// What is playing on this Mac right now (a video in a browser, Anghami, Spotify, Music…).
@@ -218,6 +220,141 @@ final class NowPlaying: ObservableObject {
     }
 }
 
+// MARK: - Apps that make sound without sharing what they play
+
+/// An app playing sound that does not tell macOS what it plays (for example the Anghami app).
+struct SoundApp: Equatable {
+    let bundleID: String
+    let name: String
+    let url: URL
+}
+
+/// Finds apps playing sound through macOS's audio system (macOS 14.2 or newer; no permission needed),
+/// and presses the keyboard's ⏯ key for them, which needs the Accessibility permission.
+final class SoundActivity: ObservableObject {
+    static let shared = SoundActivity()
+
+    /// The app playing sound right now
+    @Published private(set) var playing: SoundApp?
+    /// The app NotchHub paused with ⏯, so it can be played again
+    @Published private(set) var paused: SoundApp?
+    /// Set when ⏯ could not be pressed because NotchHub is not allowed to
+    @Published var needsAccessibility = false
+
+    private var timer: Timer?
+    private var lastHeard: Date?
+    private var pausedAt: Date?
+
+    func start() {
+        guard timer == nil else { return }
+        if #available(macOS 14.2, *) {
+            timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.poll() }
+            poll()
+        }
+    }
+
+    var shown: SoundApp? { playing ?? paused }
+
+    private func poll() {
+        guard #available(macOS 14.2, *) else { return }
+        let now = Date()
+        if let app = Self.appPlayingSound() {
+            lastHeard = now
+            if playing != app { playing = app }
+            if paused == app { paused = nil; pausedAt = nil }
+        } else if playing != nil, now.timeIntervalSince(lastHeard ?? now) > 4 {
+            // A short silence between two songs keeps it shown
+            playing = nil
+        }
+        if let t = pausedAt, now.timeIntervalSince(t) > 30 * 60 { paused = nil; pausedAt = nil }
+    }
+
+    func playPause() {
+        guard let app = shown else { return }
+        guard AXIsProcessTrusted() else {
+            needsAccessibility = true
+            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+            return
+        }
+        needsAccessibility = false
+        Self.pressPlayPauseKey()
+        if playing != nil {
+            paused = app
+            pausedAt = Date()
+            playing = nil
+            lastHeard = nil
+        } else {
+            paused = nil
+            pausedAt = nil
+            playing = app
+            lastHeard = Date()
+        }
+    }
+
+    func open() {
+        guard let app = shown else { return }
+        NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// The keyboard's ⏯ key: key down, then key up. Apps such as Anghami only take it when it comes
+    /// from the keyboard's own event source
+    private static func pressPlayPauseKey() {
+        let source = CGEventSource(stateID: .hidSystemState)
+        for down in [true, false] {
+            let e = NSEvent.otherEvent(with: .systemDefined, location: .zero,
+                                       modifierFlags: NSEvent.ModifierFlags(rawValue: down ? 0xa00 : 0xb00),
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+                                       subtype: 8, data1: (16 << 16) | ((down ? 0xa : 0xb) << 8), data2: -1)
+            guard let cg = e?.cgEvent else { continue }
+            cg.setSource(source)
+            cg.post(tap: .cghidEventTap)
+            if down { usleep(60_000) }
+        }
+    }
+
+    @available(macOS 14.2, *)
+    private static func appPlayingSound() -> SoundApp? {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return nil }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return nil }
+        let me = ProcessInfo.processInfo.processIdentifier
+        for id in ids {
+            guard let running = read(id, kAudioProcessPropertyIsRunningOutput), running != 0,
+                  let raw = read(id, kAudioProcessPropertyPID), case let pid = pid_t(bitPattern: raw), pid != me,
+                  let app = outerApp(of: pid), app.bundleID != Bundle.main.bundleIdentifier else { continue }
+            return app
+        }
+        return nil
+    }
+
+    /// A 32-bit property of an audio process (whether it plays, its process id)
+    private static func read(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+        var addr = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr ? value : nil
+    }
+
+    /// The app a process belongs to: helpers such as "Anghami Helper.app" live inside "Anghami.app"
+    private static func outerApp(of pid: pid_t) -> SoundApp? {
+        // Helpers are not apps of their own, so read the process's file path
+        var buf = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return nil }
+        let path = String(cString: buf)
+        guard let r = path.range(of: ".app/") else { return nil }
+        let url = URL(fileURLWithPath: String(path[..<r.lowerBound]) + ".app")
+        guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
+        var name = FileManager.default.displayName(atPath: url.path)
+        if name.hasSuffix(".app") { name.removeLast(4) }
+        return SoundApp(bundleID: id, name: name, url: url)
+    }
+}
+
 func formatPlayTime(_ s: Double) -> String {
     let t = Int(s.rounded(.down))
     return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
@@ -233,14 +370,66 @@ final class ScrubState: ObservableObject {
 
 struct NowPlayingSection: View {
     @ObservedObject var np = NowPlaying.shared
+    @ObservedObject var sound = SoundActivity.shared
     @StateObject private var scrub = ScrubState()
 
     var body: some View {
         Card(title: L("Now Playing"), symbol: "play.circle.fill") {
             if let info = np.info {
                 playing(info)
+            } else if let app = sound.shown {
+                soundOnly(app, isPlaying: sound.playing != nil)
             } else {
                 nothing
+            }
+        }
+    }
+
+    /// An app playing sound without telling macOS what it plays
+    private func soundOnly(_ app: SoundApp, isPlaying: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 16, height: 16)
+                Text(app.name).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.bottom, 6)
+            HStack(spacing: 6) {
+                if isPlaying { AnimatedSpeaker().foregroundStyle(Palette.prayer) }
+                Text(isPlaying ? L("Playing sound") : L("Paused")).font(.system(size: 13, weight: .semibold))
+            }
+            Text(L("{0} doesn't share the song name with macOS.", app.name))
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 3)
+
+            Spacer(minLength: 4)
+
+            if sound.needsAccessibility {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("To use ⏯, allow NotchHub (and {0}) in Accessibility.", app.name))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(Palette.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(L("Open Accessibility Settings")) { PrivacySettings.openAccessibility() }
+                        .controlSize(.small)
+                }
+                .padding(.bottom, 6)
+            }
+
+            HStack {
+                Spacer()
+                PlayPauseButton(playing: isPlaying, enabled: true) { sound.playPause() }
+                    .help(L("Presses the keyboard's ⏯ key for {0}", app.name))
+                Spacer()
+            }
+            .padding(.bottom, 6)
+            HStack {
+                Spacer()
+                Button(L("Open {0}", app.name)) { sound.open() }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 10.5, weight: .medium))
+                Spacer()
             }
         }
     }

@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemMonitor.shared.startPowerWatch()
         PrayerReminder.shared.start()
         NowPlaying.shared.start()
+        SoundActivity.shared.start()
         setupStatusItem()
         setupEditMenu()
         // Opened again by Check for Updates: say so in the notch

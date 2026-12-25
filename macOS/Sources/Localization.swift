@@ -295,6 +295,14 @@ private let arabicStrings: [String: String] = [
     "Match System uses Arabic when your Mac is in Arabic, and English for any other language.":
         "«حسب النظام» يعرض العربية إذا كانت لغة جهازك العربية، والإنجليزية لأي لغة أخرى.",
 
+    // Sound from apps that don't share what they play (1.4.1)
+    "Playing sound": "يتم تشغيل صوت",
+    "Paused": "متوقف مؤقتًا",
+    "{0} doesn't share the song name with macOS.": "‏{0} لا يشارك اسم الأغنية مع macOS.",
+    "To use ⏯, allow NotchHub (and {0}) in Accessibility.": "لاستخدام ⏯، اسمح لـ NotchHub (و{0}) في «تسهيلات الاستخدام».",
+    "Open Accessibility Settings": "فتح إعدادات تسهيلات الاستخدام",
+    "Presses the keyboard's ⏯ key for {0}": "يضغط زر ⏯ في لوحة المفاتيح لـ {0}",
+    "Open {0}": "فتح {0}",
     // System card (1.4.1)
     "System": "النظام",
     "Charge": "الشحن",
