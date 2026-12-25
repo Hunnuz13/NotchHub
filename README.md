@@ -56,7 +56,8 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 - The title, the artist or channel, and the app that plays it.
 - One **Play / Pause** button (no next or previous).
 - A timeline like a video player's: drag it or click anywhere on it to jump; it shows the time played and the total length (**Live** for live streams).
-- **Apps that don't share what they play** — such as the Anghami app on Mac — still show up: the card shows the app, **Playing sound**, and an **Open** button. Its **⏯** button presses your keyboard's Play/Pause key for that app. On Mac this needs the **Accessibility** permission for NotchHub (and for Anghami, which uses it to listen to the ⏯ key); the card shows how to allow it.
+- **Several things at once** — a paused YouTube video, Anghami, a WhatsApp voice note: the card lists them all, each with **its own Play / Pause button**. Whatever is playing goes on top (big, with the timeline); up to two more show as small rows below, then "+N more". On Windows, every browser tab that Windows' media controls show gets its own row; on Mac a browser is one row (the tab that played last).
+- **Apps that don't share what they play** — such as the Anghami app on Mac — still show up as **Playing sound**, with an **Open** button. Their **⏯** button presses your keyboard's Play/Pause key for that app. If the key reaches another player instead, NotchHub puts that player back as it was; an app that doesn't react to the key (WhatsApp, for example) gets an **Open** button instead. On Mac this needs the **Accessibility** permission for NotchHub (and for Anghami, which uses it to listen to the ⏯ key); the card shows how to allow it.
 
 **Clipboard** — everything you copy (text and images), newest first. Copies that password managers mark as private are skipped.
 
@@ -101,7 +102,7 @@ While the Athan plays, the menu bar icon turns into a speaker.
 - **Calendar:** click **Milady** or **Hijri** to switch calendars, **‹ ›** to change month, the month name to pick a month or year, and any day to see its date and prayer times. **↶ Today** returns to today.
 - **Prayer alerts:** click the small icon next to a prayer's time to switch between 🔊 Athan → 🔔 Notify → 🔕 Off.
 - **Salah tracker:** click the circle at the end of a prayer's row when you have prayed it (click again to undo). Click a past day in the calendar to see or change that day.
-- **Now Playing:** click **▶ / ❚❚** to play or pause, and drag the timeline to jump. It works with any app that shows what it plays in macOS (browsers, Anghami, Spotify, Music…).
+- **Now Playing:** click **▶ / ❚❚** to play or pause, and drag the timeline to jump. It works with any app that shows what it plays in macOS (browsers, Spotify, Music…), and with apps that only make sound (Anghami, WhatsApp…). When several play, each row has its own button.
 - **Clipboard:**
   - Click an item to copy it again.
   - 📌 pins an item so it is never removed; ✕ deletes it.
@@ -172,7 +173,7 @@ When the Athan plays, the notification also has a **Stop Athan** button.
 - **Calendar:** click **Milady** or **Hijri** to switch calendars, **‹ ›** to change month, the month name to pick a month or year, and any day to see its date and prayer times. **↶ Today** returns to today.
 - **Prayer alerts:** click the small icon next to a prayer's time to switch between 🔊 Athan → 🔔 Notify → 🔕 Off.
 - **Salah tracker:** click the circle at the end of a prayer's row when you have prayed it (click again to undo). Click a past day in the calendar to see or change that day.
-- **Now Playing:** click **▶ / ❚❚** to play or pause, and drag the timeline to jump. It works with any app that shows up in Windows' media controls (the box above the volume slider): Chrome, Edge, Firefox, Anghami, Spotify and others.
+- **Now Playing:** click **▶ / ❚❚** to play or pause, and drag the timeline to jump. It works with any app that shows up in Windows' media controls (the box above the volume slider): Chrome, Edge, Firefox, Anghami, Spotify and others — one row for each tab or app — and with apps that only make sound (WhatsApp voice notes…).
 - **Clipboard:**
   - Click an item to copy it again.
   - 📌 pins an item so it is never removed; ✕ deletes it.
@@ -224,6 +225,28 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 ## Version history
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
+
+### 1.4.3 — 25 December 2026
+**Fixed: Play / Pause when several things play** (Mac and Windows)
+- **Before:** with a YouTube video paused and Anghami or WhatsApp playing, the card kept showing YouTube, and its button only played or paused YouTube.
+- **Now:** the card lists **everything that plays or was just paused**, each with **its own Play / Pause button**. Whatever is playing goes on top with the timeline; up to two more show below, then "+N more".
+- **Browser tabs:** on Windows, each tab that Windows' media controls show gets its own row. On Mac a browser is one row — the tab that played last.
+- **Apps that don't share what they play** (Anghami on Mac, WhatsApp voice notes): their button presses the ⏯ key for them. If the key reaches another player by mistake, NotchHub puts it back; if the app doesn't react to ⏯, it gets an **Open** button instead.
+- **Windows gets this too:** apps that only make sound now show on Windows as well (they were Mac only in 1.4.2).
+
+<details>
+<summary><b>بالعربية</b></summary>
+<div dir="rtl">
+
+**إصلاح: التشغيل / الإيقاف المؤقت عند تشغيل أكثر من شيء** (ماك وويندوز)
+- **من قبل:** إذا أوقفت فيديو يوتيوب مؤقتًا ثم شغّلت أنغامي أو واتساب، كانت البطاقة تبقى على يوتيوب، وزرها يشغّل أو يوقف يوتيوب فقط.
+- **الآن:** تعرض البطاقة **كل ما يعمل أو أُوقف للتو**، ولكلٍّ منها **زر تشغيل / إيقاف مؤقت خاص به**. ما يعمل الآن يظهر في الأعلى مع الشريط الزمني، وحتى اثنين آخرين تحته، ثم «+N أخرى».
+- **تبويبات المتصفح:** على ويندوز، لكل تبويب يظهر في عناصر التحكم بالوسائط في ويندوز صفّ خاص به. على الماك يظهر المتصفح صفًّا واحدًا — آخر تبويب شغّل شيئًا.
+- **التطبيقات التي لا تشارك ما تشغّله** (أنغامي على الماك، والرسائل الصوتية في واتساب): زرها يضغط زر ⏯ نيابةً عنك. إذا وصل الزر إلى مشغّل آخر بالخطأ، يعيده NotchHub كما كان؛ وإذا لم يستجب التطبيق لزر ⏯، يظهر له زر **فتح** بدلًا منه.
+- **وصلت إلى ويندوز أيضًا:** التطبيقات التي تشغّل صوتًا فقط تظهر الآن على ويندوز كذلك (كانت على الماك فقط في 1.4.2).
+
+</div>
+</details>
 
 ### 1.4.2 — 25 December 2026
 **Improved: Now Playing on Mac**

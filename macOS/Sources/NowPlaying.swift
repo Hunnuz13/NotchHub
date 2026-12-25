@@ -36,6 +36,8 @@ final class NowPlaying: ObservableObject {
     static let shared = NowPlaying()
 
     @Published private(set) var info: NowPlayingInfo?
+    /// When it started playing or was paused: the card puts whatever started last first
+    private(set) var since = Date()
     /// False when the adapter cannot run on this Mac
     @Published private(set) var available = true
 
@@ -130,7 +132,9 @@ final class NowPlaying: ObservableObject {
                 state = payload
             }
         }
-        info = Self.parse(state)
+        let new = Self.parse(state)
+        if let new, info == nil || info?.playing != new.playing || (new.playing && info?.title != new.title) { since = Date() }
+        info = new
     }
 
     private static func parse(_ s: [String: Any]) -> NowPlayingInfo? {
@@ -173,6 +177,7 @@ final class NowPlaying: ObservableObject {
         i.elapsed = i.position(at: now)
         i.timestamp = now
         i.playing.toggle()
+        since = now
         info = i
     }
 
@@ -229,21 +234,35 @@ struct SoundApp: Equatable {
     let url: URL
 }
 
+/// One app making sound, as the card lists it
+struct SoundEntry: Equatable, Identifiable {
+    let app: SoundApp
+    var playing: Bool
+    /// When it started playing, or was paused
+    var since: Date
+    /// Paused with NotchHub's ⏯: it stays listed so it can be played again
+    var pausedByUs = false
+    /// While NotchHub waits to see whether ⏯ worked, the sound it hears does not change the row
+    var pressedAt: Date?
+    var id: String { app.bundleID }
+}
+
 /// Finds apps playing sound through macOS's audio system (macOS 14.2 or newer; no permission needed),
 /// and presses the keyboard's ⏯ key for them, which needs the Accessibility permission.
 final class SoundActivity: ObservableObject {
     static let shared = SoundActivity()
 
-    /// The app playing sound right now
-    @Published private(set) var playing: SoundApp?
-    /// The app NotchHub paused with ⏯, so it can be played again
-    @Published private(set) var paused: SoundApp?
+    /// Every app playing sound, or paused with NotchHub
+    @Published private(set) var entries: [SoundEntry] = []
     /// Set when ⏯ could not be pressed because NotchHub is not allowed to
     @Published var needsAccessibility = false
+    /// Apps that did not react to ⏯ from NotchHub; they can only be opened
+    @Published private(set) var ignoresKey: Set<String> = []
 
     private var timer: Timer?
-    private var lastHeard: Date?
-    private var pausedAt: Date?
+    /// When each app was last heard; `lastHeard` also counts the moment NotchHub pressed ⏯
+    private var heardAt: [String: Date] = [:]
+    private var lastHeard: [String: Date] = [:]
 
     func start() {
         guard timer == nil else { return }
@@ -253,46 +272,84 @@ final class SoundActivity: ObservableObject {
         }
     }
 
-    var shown: SoundApp? { playing ?? paused }
-
     private func poll() {
         guard #available(macOS 14.2, *) else { return }
         let now = Date()
-        if let app = Self.appPlayingSound() {
-            lastHeard = now
-            if playing != app { playing = app }
-            if paused == app { paused = nil; pausedAt = nil }
-        } else if playing != nil, now.timeIntervalSince(lastHeard ?? now) > 4 {
-            // A short silence between two songs keeps it shown
-            playing = nil
+        var list = entries
+        for app in Self.appsPlayingSound() {
+            heardAt[app.bundleID] = now
+            lastHeard[app.bundleID] = now
+            if let i = list.firstIndex(where: { $0.id == app.bundleID }) {
+                if !list[i].playing && list[i].pressedAt == nil {
+                    list[i].playing = true
+                    list[i].pausedByUs = false
+                    list[i].since = now
+                }
+            } else {
+                list.append(SoundEntry(app: app, playing: true, since: now))
+            }
         }
-        if let t = pausedAt, now.timeIntervalSince(t) > 30 * 60 { paused = nil; pausedAt = nil }
+        // A short silence between two songs keeps an app shown; one NotchHub paused stays for 30 minutes
+        list.removeAll { e in
+            guard e.pressedAt == nil else { return false }
+            return e.playing ? now.timeIntervalSince(lastHeard[e.id] ?? .distantPast) > 4
+                             : (!e.pausedByUs || now.timeIntervalSince(e.since) > 30 * 60)
+        }
+        if list != entries { entries = list }
     }
 
-    func playPause() {
-        guard let app = shown else { return }
+    /// Presses ⏯, then checks that the right app reacted. An app that ignores the key gets an Open button
+    /// instead, and the player the key reached by mistake (a paused video, say) is put back as it was.
+    func playPause(_ id: String) {
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        if ignoresKey.contains(id) { open(id); return }
         guard AXIsProcessTrusted() else {
             needsAccessibility = true
             AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
             return
         }
         needsAccessibility = false
+        let before = NowPlaying.shared.info.map { (bundle: $0.bundleID, playing: $0.playing) }
+        let pausing = entries[i].playing
         Self.pressPlayPauseKey()
-        if playing != nil {
-            paused = app
-            pausedAt = Date()
-            playing = nil
-            lastHeard = nil
-        } else {
-            paused = nil
-            pausedAt = nil
-            playing = app
-            lastHeard = Date()
+        let now = Date()
+        entries[i].playing = !pausing
+        entries[i].pausedByUs = pausing
+        entries[i].since = now
+        entries[i].pressedAt = now
+        lastHeard[id] = now
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
+            self?.check(id, pausing: pausing, before: before)
         }
     }
 
-    func open() {
-        guard let app = shown else { return }
+    private func check(_ id: String, pausing: Bool, before: (bundle: String, playing: Bool)?, again: Bool = false) {
+        let np = NowPlaying.shared
+        if !again, let before, before.bundle != id, let info = np.info, info.bundleID == before.bundle, info.playing != before.playing {
+            np.playPause()
+        }
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        let now = Date()
+        let heard = now.timeIntervalSince(heardAt[id] ?? .distantPast) < 2.5
+        if pausing && heard && !again {
+            // Some apps take a few seconds to go quiet: look once more before deciding
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
+                self?.check(id, pausing: pausing, before: before, again: true)
+            }
+            return
+        }
+        entries[i].pressedAt = nil
+        if pausing == heard {
+            // Still playing after Pause, or still silent after Play: the app does not take ⏯
+            ignoresKey.insert(id)
+            entries[i].playing = heard
+            entries[i].pausedByUs = !heard
+            if heard { entries[i].since = now; lastHeard[id] = now }
+        }
+    }
+
+    func open(_ id: String) {
+        guard let app = entries.first(where: { $0.id == id })?.app else { return }
         NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
     }
 
@@ -312,23 +369,26 @@ final class SoundActivity: ObservableObject {
         }
     }
 
+    /// Every app playing sound right now, each once
     @available(macOS 14.2, *)
-    private static func appPlayingSound() -> SoundApp? {
+    private static func appsPlayingSound() -> [SoundApp] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return nil }
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return nil }
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
         let me = ProcessInfo.processInfo.processIdentifier
+        var apps: [SoundApp] = []
         for id in ids {
             guard let running = read(id, kAudioProcessPropertyIsRunningOutput), running != 0,
                   let raw = read(id, kAudioProcessPropertyPID), case let pid = pid_t(bitPattern: raw), pid != me,
-                  let app = outerApp(of: pid), app.bundleID != Bundle.main.bundleIdentifier else { continue }
-            return app
+                  let app = outerApp(of: pid), app.bundleID != Bundle.main.bundleIdentifier,
+                  !apps.contains(where: { $0.bundleID == app.bundleID }) else { continue }
+            apps.append(app)
         }
-        return nil
+        return apps
     }
 
     /// A 32-bit property of an audio process (whether it plays, its process id)
@@ -368,68 +428,207 @@ final class ScrubState: ObservableObject {
     @Published var value: Double?
 }
 
+/// One row of the card: a player that shares what it plays, or an app that only makes sound
+enum PlayerItem: Identifiable {
+    case media(NowPlayingInfo)
+    case sound(SoundEntry)
+
+    var id: String {
+        switch self {
+        case .media(let i): return "media:" + i.bundleID
+        case .sound(let e): return "sound:" + e.id
+        }
+    }
+    var playing: Bool {
+        switch self {
+        case .media(let i): return i.playing
+        case .sound(let e): return e.playing
+        }
+    }
+    var since: Date {
+        switch self {
+        case .media: return NowPlaying.shared.since
+        case .sound(let e): return e.since
+        }
+    }
+}
+
 struct NowPlayingSection: View {
     @ObservedObject var np = NowPlaying.shared
     @ObservedObject var sound = SoundActivity.shared
     @StateObject private var scrub = ScrubState()
 
+    /// Everything playing or recently paused: whatever plays comes first, the newest first
+    private var items: [PlayerItem] {
+        var list: [PlayerItem] = []
+        if let info = np.info { list.append(.media(info)) }
+        // The app that shares what it plays is already listed with its title
+        for e in sound.entries where e.id != np.info?.bundleID { list.append(.sound(e)) }
+        return list.sorted { a, b in a.playing != b.playing ? a.playing : a.since > b.since }
+    }
+
     var body: some View {
         Card(title: L("Now Playing"), symbol: "play.circle.fill") {
-            if let info = np.info {
-                playing(info)
-            } else if let app = sound.shown {
-                soundOnly(app, isPlaying: sound.playing != nil)
-            } else {
+            let list = items
+            if list.isEmpty {
                 nothing
+            } else if list.count == 1 {
+                top(list[0], compact: false)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    top(list[0], compact: true)
+                    Divider().padding(.top, 9).padding(.bottom, 4)
+                    ForEach(Array(list.dropFirst().prefix(2))) { row($0) }
+                    if list.count > 3 {
+                        Text(L("+{0} more", list.count - 3))
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                            .padding(.top, 2)
+                            .help(list.dropFirst(3).map(name).joined(separator: "\n"))
+                    }
+                }
             }
         }
     }
 
-    /// An app playing sound without telling macOS what it plays
-    private func soundOnly(_ app: SoundApp, isPlaying: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 5) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 16, height: 16)
-                Text(app.name).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .padding(.bottom, 6)
-            HStack(spacing: 6) {
-                if isPlaying { AnimatedSpeaker().foregroundStyle(Palette.prayer) }
-                Text(isPlaying ? L("Playing sound") : L("Paused")).font(.system(size: 13, weight: .semibold))
-            }
-            Text(L("{0} doesn't share the song name with macOS.", app.name))
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 3)
+    @ViewBuilder private func top(_ item: PlayerItem, compact: Bool) -> some View {
+        switch item {
+        case .media(let info): playing(info, compact: compact)
+        case .sound(let e): soundOnly(e, compact: compact)
+        }
+    }
 
-            Spacer(minLength: 4)
+    private func name(_ item: PlayerItem) -> String {
+        switch item {
+        case .media(let i): return np.appName(i.bundleID)
+        case .sound(let e): return e.app.name
+        }
+    }
 
-            if sound.needsAccessibility {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("To use ⏯, allow NotchHub (and {0}) in Accessibility.", app.name))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(Palette.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button(L("Open Accessibility Settings")) { PrivacySettings.openAccessibility() }
-                        .controlSize(.small)
+    private func icon(_ item: PlayerItem) -> NSImage? {
+        switch item {
+        case .media(let i): return i.bundleID.isEmpty ? nil : np.appIcon(i.bundleID)
+        case .sound(let e): return NSWorkspace.shared.icon(forFile: e.app.url.path)
+        }
+    }
+
+    private func appLine(_ item: PlayerItem) -> some View {
+        HStack(spacing: 5) {
+            if let icon = icon(item) { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
+            Text(name(item)).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
+    /// A small row: the app, what it plays, and its own button
+    private func row(_ item: PlayerItem) -> some View {
+        HStack(spacing: 7) {
+            if let icon = icon(item) {
+                Image(nsImage: icon).resizable().frame(width: 18, height: 18)
+            } else {
+                Image(systemName: "music.note").font(.system(size: 12)).foregroundStyle(Palette.prayer).frame(width: 18)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name(item)).font(.system(size: 10.5, weight: .medium)).lineLimit(1)
+                Group {
+                    switch item {
+                    case .media(let i): Text(i.title)
+                    case .sound(let e): Text(e.playing ? L("Playing sound") : L("Paused"))
+                    }
                 }
-                .padding(.bottom, 6)
+                .font(.system(size: 9.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            .help({ if case .media(let i) = item { return i.artist.isEmpty ? i.title : i.title + "\n" + i.artist }; return name(item) }())
+            Spacer(minLength: 4)
+            switch item {
+            case .media(let i):
+                PlayPauseButton(playing: i.playing, enabled: i.canPlayPause, size: 24) { np.playPause() }
+            case .sound(let e):
+                if sound.ignoresKey.contains(e.id) {
+                    OpenAppButton(name: e.app.name) { sound.open(e.id) }
+                } else {
+                    PlayPauseButton(playing: e.playing, enabled: true, size: 24) { sound.playPause(e.id) }
+                        .help(L("Presses the keyboard's ⏯ key for {0}", e.app.name))
+                }
+            }
+        }
+        .padding(.vertical, 2.5)
+    }
+
+    /// An app playing sound without telling macOS what it plays
+    private func soundOnly(_ e: SoundEntry, compact: Bool) -> some View {
+        let app = e.app
+        let ignores = sound.ignoresKey.contains(e.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            appLine(.sound(e)).padding(.bottom, compact ? 4 : 6)
+            HStack(spacing: 6) {
+                if e.playing { AnimatedSpeaker().foregroundStyle(Palette.prayer) }
+                Text(e.playing ? L("Playing sound") : L("Paused")).font(.system(size: 13, weight: .semibold))
+            }
+            if ignores {
+                Text(L("{0} doesn't react to ⏯ from NotchHub. Open it to play or pause.", app.name))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Palette.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 3)
+            } else if !compact {
+                Text(L("{0} doesn't share the song name with macOS.", app.name))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 3)
             }
 
-            HStack {
-                Spacer()
-                PlayPauseButton(playing: isPlaying, enabled: true) { sound.playPause() }
-                    .help(L("Presses the keyboard's ⏯ key for {0}", app.name))
-                Spacer()
-            }
-            .padding(.bottom, 6)
-            HStack {
-                Spacer()
-                Button(L("Open {0}", app.name)) { sound.open() }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 10.5, weight: .medium))
-                Spacer()
+            if compact {
+                if sound.needsAccessibility && !ignores {
+                    Button(L("Allow ⏯ in Accessibility")) { PrivacySettings.openAccessibility() }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(Palette.orange)
+                        .padding(.top, 3)
+                }
+                HStack(spacing: 10) {
+                    if !ignores {
+                        PlayPauseButton(playing: e.playing, enabled: true, size: 34) { sound.playPause(e.id) }
+                            .help(L("Presses the keyboard's ⏯ key for {0}", app.name))
+                    }
+                    Button(L("Open {0}", app.name)) { sound.open(e.id) }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .padding(.top, 8)
+            } else {
+                Spacer(minLength: 4)
+
+                if sound.needsAccessibility && !ignores {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("To use ⏯, allow NotchHub (and {0}) in Accessibility.", app.name))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(Palette.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(L("Open Accessibility Settings")) { PrivacySettings.openAccessibility() }
+                            .controlSize(.small)
+                    }
+                    .padding(.bottom, 6)
+                }
+
+                if !ignores {
+                    HStack {
+                        Spacer()
+                        PlayPauseButton(playing: e.playing, enabled: true) { sound.playPause(e.id) }
+                            .help(L("Presses the keyboard's ⏯ key for {0}", app.name))
+                        Spacer()
+                    }
+                    .padding(.bottom, 6)
+                }
+                HStack {
+                    Spacer()
+                    Button(L("Open {0}", app.name)) { sound.open(e.id) }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 10.5, weight: .medium))
+                    Spacer()
+                }
             }
         }
     }
@@ -456,22 +655,13 @@ struct NowPlayingSection: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func playing(_ info: NowPlayingInfo) -> some View {
+    private func playing(_ info: NowPlayingInfo, compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !info.bundleID.isEmpty { HStack(spacing: 5) {
-                if let icon = np.appIcon(info.bundleID) {
-                    Image(nsImage: icon).resizable().frame(width: 16, height: 16)
-                }
-                Text(np.appName(info.bundleID))
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .padding(.bottom, 6) }
+            if !info.bundleID.isEmpty { appLine(.media(info)).padding(.bottom, compact ? 4 : 6) }
 
             Text(info.title)
                 .font(.system(size: 13, weight: .semibold))
-                .lineLimit(3)
+                .lineLimit(compact ? 2 : 3)
                 .fixedSize(horizontal: false, vertical: true)
                 .help(info.title)
             if !info.artist.isEmpty {
@@ -482,45 +672,58 @@ struct NowPlayingSection: View {
                     .padding(.top, 2)
             }
 
-            Spacer(minLength: 6)
+            if compact {
+                // The button beside the timeline, to leave room for the other players below
+                HStack(spacing: 10) {
+                    PlayPauseButton(playing: info.playing, enabled: info.canPlayPause, size: 34) { np.playPause() }
+                    timeline(info)
+                }
+                .padding(.top, 8)
+            } else {
+                Spacer(minLength: 6)
 
-            HStack {
-                Spacer()
-                PlayPauseButton(playing: info.playing, enabled: info.canPlayPause) { np.playPause() }
-                Spacer()
+                HStack {
+                    Spacer()
+                    PlayPauseButton(playing: info.playing, enabled: info.canPlayPause) { np.playPause() }
+                    Spacer()
+                }
+                .padding(.bottom, 8)
+
+                timeline(info)
             }
-            .padding(.bottom, 8)
+        }
+    }
 
-            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                let pos = scrub.value.map { $0 * info.duration } ?? info.position(at: ctx.date)
-                VStack(spacing: 3) {
-                    if info.duration > 0 {
-                        Scrubber(value: pos / info.duration, enabled: info.canSeek,
-                                 onChange: { scrub.value = $0 },
-                                 onCommit: { v in np.seek(to: v * info.duration); scrub.value = nil })
-                        HStack {
-                            Text(verbatim: formatPlayTime(pos))
-                            Spacer()
-                            Text(verbatim: formatPlayTime(info.duration))
-                        }
-                        .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                    } else {
-                        HStack(spacing: 4) {
-                            Circle().fill(Palette.red).frame(width: 6, height: 6)
-                            Text(L("Live")).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(verbatim: formatPlayTime(pos))
-                                .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                        }
+    private func timeline(_ info: NowPlayingInfo) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            let pos = scrub.value.map { $0 * info.duration } ?? info.position(at: ctx.date)
+            VStack(spacing: 3) {
+                if info.duration > 0 {
+                    Scrubber(value: pos / info.duration, enabled: info.canSeek,
+                             onChange: { scrub.value = $0 },
+                             onCommit: { v in np.seek(to: v * info.duration); scrub.value = nil })
+                    HStack {
+                        Text(verbatim: formatPlayTime(pos))
+                        Spacer()
+                        Text(verbatim: formatPlayTime(info.duration))
+                    }
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 4) {
+                        Circle().fill(Palette.red).frame(width: 6, height: 6)
+                        Text(L("Live")).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(verbatim: formatPlayTime(pos))
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
                 }
-                // A timeline runs left to right in every language
-                .environment(\.layoutDirection, .leftToRight)
             }
+            // A timeline runs left to right in every language
+            .environment(\.layoutDirection, .leftToRight)
         }
     }
 }
@@ -528,16 +731,17 @@ struct NowPlayingSection: View {
 struct PlayPauseButton: View {
     let playing: Bool
     let enabled: Bool
+    var size: CGFloat = 44
     let action: () -> Void
     @StateObject private var hover = HoverState()
 
     var body: some View {
         Button(action: action) {
             Image(systemName: playing ? "pause.fill" : "play.fill")
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: (size * 0.39).rounded(), weight: .bold))
                 .foregroundStyle(.white)
-                .offset(x: playing ? 0 : 1.5)
-                .frame(width: 44, height: 44)
+                .offset(x: playing ? 0 : size / 30)
+                .frame(width: size, height: size)
                 .background(Circle().fill(Palette.prayer.opacity(hover.on ? 0.82 : 1)))
                 .contentShape(Circle())
         }
@@ -546,6 +750,27 @@ struct PlayPauseButton: View {
         .opacity(enabled ? 1 : 0.4)
         .onHover { hover.on = $0 }
         .help(playing ? L("Pause") : L("Play"))
+    }
+}
+
+/// A small round button that brings an app forward
+struct OpenAppButton: View {
+    let name: String
+    let action: () -> Void
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.up.forward.app")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color.primary.opacity(hover.on ? 0.14 : 0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .onHover { hover.on = $0 }
+        .help(L("Open {0}", name))
     }
 }
 

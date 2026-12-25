@@ -303,6 +303,10 @@ private let arabicStrings: [String: String] = [
     "Open Accessibility Settings": "فتح إعدادات تسهيلات الاستخدام",
     "Presses the keyboard's ⏯ key for {0}": "يضغط زر ⏯ في لوحة المفاتيح لـ {0}",
     "Open {0}": "فتح {0}",
+    // Several players (1.4.3)
+    "{0} doesn't react to ⏯ from NotchHub. Open it to play or pause.": "\u{200F}{0} لا يستجيب لزر ⏯ من NotchHub. افتحه للتشغيل أو الإيقاف.",
+    "Allow ⏯ in Accessibility": "اسمح بـ ⏯ في «تسهيلات الاستخدام»",
+    "+{0} more": "+{0} أخرى",
     // System card (1.4.1)
     "System": "النظام",
     "Charge": "الشحن",

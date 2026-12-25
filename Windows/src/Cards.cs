@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -647,6 +648,8 @@ public sealed class NowPlayingCard
 {
     public ContentControl Root { get; } = new();
     static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    /// The player shown big at the top, and what it plays (for its timeline)
+    Player? top;
     NowPlayingInfo? info;
     TextBlock? elapsed;
     Grid? bar;
@@ -661,9 +664,14 @@ public sealed class NowPlayingCard
         if (dragging != null) { pending = true; return; }
         pending = false;
         hovering = false;
-        info = NowPlaying.Shared.Current;
+        var players = NowPlaying.Shared.Players;
+        top = players.Count > 0 ? players[0] : null;
+        info = top?.Info;
         elapsed = null; bar = null; fill = null; knob = null;
-        Root.Content = U.Card(L("Now Playing"), "\u25B6", info is { } i ? Playing(i) : Nothing());
+        UIElement content = top == null ? Nothing()
+            : players.Count == 1 ? (top.Info is { } i ? Playing(top, i, false) : SoundOnly(top, false))
+            : List(players);
+        Root.Content = U.Card(L("Now Playing"), "\u25B6", content);
     }
 
     public void Tick(DateTime now)
@@ -700,42 +708,202 @@ public sealed class NowPlayingCard
         return stack;
     }
 
-    UIElement Playing(NowPlayingInfo i)
+    /// Several players: the first one big, up to two more as small rows, and how many more there are
+    UIElement List(IReadOnlyList<Player> players)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(players[0].Info is { } i ? Playing(players[0], i, true) : SoundOnly(players[0], true));
+        stack.Children.Add(new Border { Height = 1, Background = Pal.CardStroke, Margin = new Thickness(0, 8, 0, 4) });
+        foreach (var p in players.Skip(1).Take(2)) stack.Children.Add(Row(p));
+        if (players.Count > 3)
+        {
+            var more = U.T(L("+{0} more", players.Count - 3), 9.5, Pal.Text3, FontWeights.Medium).M(2, 2, 0, 0);
+            more.ToolTip = string.Join("\n", players.Skip(3).Select(p => p.App));
+            stack.Children.Add(more);
+        }
+        return stack;
+    }
+
+    /// One small row: the app, what it plays, and its own button
+    UIElement Row(Player p)
+    {
+        var g = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.Children.Add(AppIcon(p, 16));
+        string sub = p.Info?.Title ?? (p.Playing ? L("Playing sound") : L("Paused"));
+        var text = U.V(0, U.T(p.App, 10.5, Pal.Text, FontWeights.Medium), U.T(sub, 9.5, Pal.Text2));
+        text.ToolTip = p.Info is { } i ? (i.Artist.Length > 0 ? $"{i.Title}\n{i.Artist}" : i.Title) : p.App;
+        text.Margin = new Thickness(0, 0, 6, 0);
+        Grid.SetColumn(text, 1);
+        g.Children.Add(text);
+        var button = !p.SharesInfo && p.IgnoresKey ? OpenButton(p, 24) : PlayButton(p, 24);
+        button.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(button, 2);
+        g.Children.Add(button);
+        return g;
+    }
+
+    /// The app's icon when Windows has one for it, else a music note
+    static FrameworkElement AppIcon(Player p, double size)
+    {
+        if (IconOf(p.ExePath) is { } img)
+            return new Image { Source = img, Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        var t = U.Sym("\u266B", size * 0.75, Pal.Prayer);
+        t.HorizontalAlignment = HorizontalAlignment.Left;
+        return t;
+    }
+
+    static readonly System.Collections.Generic.Dictionary<string, ImageSource?> icons = new(StringComparer.OrdinalIgnoreCase);
+
+    static ImageSource? IconOf(string? path)
+    {
+        if (path == null) return null;
+        if (icons.TryGetValue(path, out var img)) return img;
+        try
+        {
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
+            if (icon != null)
+            {
+                var b = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty,
+                            System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                b.Freeze();
+                img = b;
+            }
+        }
+        catch { }
+        icons[path] = img;
+        return img;
+    }
+
+    FrameworkElement AppLine(Player p)
+    {
+        var line = U.H(5, U.T(p.App, 10, Pal.Text2, FontWeights.Medium));
+        if (p.ExePath != null && IconOf(p.ExePath) != null) line.Children.Insert(0, AppIcon(p, 16).M(0, 0, 5, 0));
+        return line;
+    }
+
+    Border PlayButton(Player p, double size)
+    {
+        bool playing = p.Playing;
+        var glyph = new TextBlock
+        {
+            Text = playing ? "\uE769" : "\uE768", FontFamily = Icons, FontSize = Math.Round(size * 0.39), Foreground = Pal.White,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(playing ? 0 : size / 22, 0, 0, 0),
+        };
+        string tip = p.SharesInfo ? (playing ? L("Pause") : L("Play")) : L("Presses the keyboard's ⏯ key for {0}", p.App);
+        var button = U.Button(glyph, () => NowPlaying.Shared.PlayPause(p), tip, Pal.Prayer, Pal.PrayerHover, size / 2);
+        button.Width = button.Height = size;
+        if (p.Info is { CanPlayPause: false }) { button.IsEnabled = false; button.Opacity = 0.4; button.IsHitTestVisible = false; }
+        return button;
+    }
+
+    static Border OpenButton(Player p, double size)
+    {
+        var glyph = new TextBlock
+        {
+            Text = "\uE8A7", FontFamily = Icons, FontSize = Math.Round(size * 0.42), Foreground = Pal.Text,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        var button = U.Button(glyph, () => NowPlaying.Shared.Open(p), L("Open {0}", p.App), Pal.Row, Pal.RowHover, size / 2);
+        button.Width = button.Height = size;
+        return button;
+    }
+
+    UIElement Playing(Player p, NowPlayingInfo i, bool compact)
     {
         var g = new Grid();
         foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
             g.RowDefinitions.Add(new RowDefinition { Height = h });
 
-        var top = new StackPanel();
-        if (i.App.Length > 0) top.Children.Add(U.T(i.App, 10, Pal.Text2, FontWeights.Medium).M(0, 0, 0, 6));
+        var head = new StackPanel();
+        if (p.App.Length > 0) head.Children.Add(AppLine(p).M(0, 0, 0, compact ? 4 : 6));
         var title = U.T(i.Title, 13, Pal.Text, FontWeights.SemiBold);
         title.TextWrapping = TextWrapping.Wrap;
-        title.MaxHeight = 54;   // three lines
+        title.MaxHeight = compact ? 36 : 54;   // two or three lines
         title.ToolTip = i.Title;
-        top.Children.Add(title);
-        if (i.Artist.Length > 0) top.Children.Add(U.T(i.Artist, 11, Pal.Text2).M(0, 2, 0, 0));
-        g.Children.Add(top);
+        head.Children.Add(title);
+        if (i.Artist.Length > 0) head.Children.Add(U.T(i.Artist, 11, Pal.Text2).M(0, 2, 0, 0));
+        g.Children.Add(head);
 
-        // Play / Pause
-        var glyph = new TextBlock
+        UIElement timeline = i.Duration > 0 ? Timeline(p, i) : Live(i);
+        if (compact)
         {
-            Text = i.Playing ? "\uE769" : "\uE768", FontFamily = Icons, FontSize = 17, Foreground = Pal.White,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(i.Playing ? 0 : 2, 0, 0, 0),
-        };
-        var button = U.Button(glyph, NowPlaying.Shared.PlayPause, i.Playing ? L("Pause") : L("Play"), Pal.Prayer, Pal.PrayerHover, 22);
-        button.Width = button.Height = 44;
-        button.HorizontalAlignment = HorizontalAlignment.Center;
-        button.Margin = new Thickness(0, 6, 0, 8);
-        if (!i.CanPlayPause) { button.IsEnabled = false; button.Opacity = 0.4; button.IsHitTestVisible = false; }
-        Grid.SetRow(button, 2);
-        g.Children.Add(button);
+            // The button beside the timeline, to leave room for the other players below
+            var row = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var button = PlayButton(p, 34);
+            button.Margin = new Thickness(0, 0, 10, 0);
+            row.Children.Add(button);
+            if (timeline is FrameworkElement tf) tf.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(timeline, 1);
+            row.Children.Add(timeline);
+            Grid.SetRow(row, 2);
+            g.Children.Add(row);
+            return g;
+        }
 
-        UIElement timeline = i.Duration > 0 ? Timeline(i) : Live(i);
+        var big = PlayButton(p, 44);
+        big.HorizontalAlignment = HorizontalAlignment.Center;
+        big.Margin = new Thickness(0, 6, 0, 8);
+        Grid.SetRow(big, 2);
+        g.Children.Add(big);
         Grid.SetRow(timeline, 3);
         g.Children.Add(timeline);
         return g;
     }
+
+    /// An app making sound without telling Windows what it plays
+    UIElement SoundOnly(Player p, bool compact)
+    {
+        var g = new Grid();
+        foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+            g.RowDefinitions.Add(new RowDefinition { Height = h });
+
+        var head = new StackPanel();
+        head.Children.Add(AppLine(p).M(0, 0, 0, compact ? 4 : 6));
+        var speaker = new TextBlock { Text = "\uE767", FontFamily = Icons, FontSize = 13, Foreground = Pal.Prayer, VerticalAlignment = VerticalAlignment.Center };
+        var state = U.T(p.Playing ? L("Playing sound") : L("Paused"), 13, Pal.Text, FontWeights.SemiBold);
+        head.Children.Add(p.Playing ? U.H(6, speaker, state) : state);
+        string? note = p.IgnoresKey ? L("{0} doesn't react to ⏯ from NotchHub. Open it to play or pause.", p.App)
+                     : compact ? null : L("{0} doesn't share the song name with Windows.", p.App);
+        if (note != null)
+        {
+            var t = U.T(note, 10, p.IgnoresKey ? Pal.Orange : Pal.Text3);
+            t.TextWrapping = TextWrapping.Wrap;
+            head.Children.Add(t.M(0, 3, 0, 0));
+        }
+        g.Children.Add(head);
+
+        var open = TextPill(L("Open {0}", p.App), () => NowPlaying.Shared.Open(p));
+        if (compact)
+        {
+            var row = p.IgnoresKey ? U.H(0, open) : U.H(10, PlayButton(p, 34), open);
+            row.Margin = new Thickness(0, 8, 0, 0);
+            open.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetRow(row, 2);
+            g.Children.Add(row);
+            return g;
+        }
+        if (!p.IgnoresKey)
+        {
+            var big = PlayButton(p, 44);
+            big.HorizontalAlignment = HorizontalAlignment.Center;
+            big.Margin = new Thickness(0, 6, 0, 8);
+            Grid.SetRow(big, 2);
+            g.Children.Add(big);
+        }
+        open.HorizontalAlignment = HorizontalAlignment.Center;
+        Grid.SetRow(open, 3);
+        g.Children.Add(open);
+        return g;
+    }
+
+    static Border TextPill(string text, Action onClick) =>
+        U.Button(U.T(text, 10.5, Pal.Text, FontWeights.Medium), onClick, null, Pal.Row, Pal.RowHover, 6, new Thickness(8, 3, 8, 4));
 
     UIElement Live(NowPlayingInfo i)
     {
@@ -747,7 +915,7 @@ public sealed class NowPlayingCard
     }
 
     /// A timeline you can click or drag to jump to any point, like a video player's
-    UIElement Timeline(NowPlayingInfo i)
+    UIElement Timeline(Player p, NowPlayingInfo i)
     {
         double pos = i.Position(DateTime.Now);
         bar = new Grid { Height = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -788,7 +956,7 @@ public sealed class NowPlayingCard
                 hit.ReleaseMouseCapture();
                 dragging = null;
                 Highlight();
-                NowPlaying.Shared.Seek(f * i.Duration);
+                NowPlaying.Shared.Seek(p, f * i.Duration);
                 if (pending) Rebuild();
             };
             hit.LostMouseCapture += (_, _) => { if (dragging != null) { dragging = null; Highlight(); if (pending) Rebuild(); } };

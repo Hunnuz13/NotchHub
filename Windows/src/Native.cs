@@ -110,4 +110,46 @@ internal static class Native
         var center = new POINT { X = (m.Bounds.Left + m.Bounds.Right) / 2, Y = (m.Bounds.Top + m.Bounds.Bottom) / 2 };
         return MonitorFromPoint(center, MONITOR_DEFAULTTONULL) == m.Handle;
     }
+
+    // --- Now Playing: the ⏯ key, an app's window, a program's file ---
+
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern bool QueryFullProcessImageName(IntPtr process, uint flags, System.Text.StringBuilder name, ref uint size);
+
+    /// The keyboard's ⏯ key: down, then up
+    public static void PressPlayPauseKey()
+    {
+        const byte VK_MEDIA_PLAY_PAUSE = 0xB3;
+        const uint EXTENDED = 0x1, UP = 0x2;
+        keybd_event(VK_MEDIA_PLAY_PAUSE, 0, EXTENDED, UIntPtr.Zero);
+        keybd_event(VK_MEDIA_PLAY_PAUSE, 0, EXTENDED | UP, UIntPtr.Zero);
+    }
+
+    /// Shows a window in front, restoring it when it is minimized
+    public static void BringForward(IntPtr hwnd)
+    {
+        if (IsIconic(hwnd)) ShowWindow(hwnd, 9);   // SW_RESTORE
+        SetForegroundWindow(hwnd);
+    }
+
+    /// The program file of a running process, or null when Windows does not tell
+    public static string? ProcessPath(uint pid)
+    {
+        const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new System.Text.StringBuilder(1024);
+            uint size = (uint)sb.Capacity;
+            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString(0, (int)size) : null;
+        }
+        finally { CloseHandle(h); }
+    }
 }
