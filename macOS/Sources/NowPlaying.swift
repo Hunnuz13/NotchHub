@@ -59,7 +59,7 @@ final class NowPlaying: ObservableObject {
         // A small shell keeps watch: the stream stops as soon as NotchHub is gone, even after a crash or Force Quit
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", Self.watch, "sh", String(ProcessInfo.processInfo.processIdentifier),
-                       "/usr/bin/perl", script.path, framework.path, "stream", "--no-artwork", "--micros", "--debounce=60"]
+                       "/usr/bin/perl", script.path, framework.path, "stream", "--no-artwork", "--micros", "--allow-missing-title", "--debounce=60"]
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
@@ -132,7 +132,10 @@ final class NowPlaying: ObservableObject {
     }
 
     private static func parse(_ s: [String: Any]) -> NowPlayingInfo? {
-        guard let title = s["title"] as? String, !title.isEmpty else { return nil }
+        // Audio without a title (a sound file in a browser, many web players, voice notes) still shows
+        let given = (s["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !given.isEmpty || s["playing"] != nil else { return nil }
+        let title = given.isEmpty ? L("Untitled") : given
         let bundle = (s["parentApplicationBundleIdentifier"] as? String) ?? (s["bundleIdentifier"] as? String) ?? ""
         func num(_ k: String) -> Double { (s[k] as? NSNumber)?.doubleValue ?? 0 }
         var enabled: Set<Int>? = nil

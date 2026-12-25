@@ -9,120 +9,119 @@ using System.Windows.Threading;
 
 namespace NotchHub;
 
-// MARK: - CPU & RAM
+// MARK: - System (CPU, RAM and Battery)
 
-public sealed class ChipCard
+/// CPU, RAM and Battery in one card: three rings with their details, and the battery details as tiles below.
+public sealed class SystemCard
 {
     public ContentControl Root { get; } = new();
 
     public void Rebuild()
     {
         var m = SystemMonitor.Shared;
-        double memPct = m.MemTotal > 0 ? 100.0 * m.MemUsed / m.MemTotal : 0;
+        var s = AppSettings.S;
         const double gb = 1024.0 * 1024 * 1024;
-        var cpu = Row(L("CPU"), m.CpuUsage, Pal.Blue, m.CpuName, m.CpuTemp,
-                      L("Windows shares the CPU temperature only on some PCs, and only with apps run as administrator."));
-        var ram = Row(L("RAM"), memPct, memPct >= 90 ? Pal.Red : memPct >= 75 ? Pal.Orange : Pal.Prayer,
-                      L("{0} of {1} GB used", (m.MemUsed / gb).ToString("0.0", Lang.Culture), Math.Round(m.MemTotal / gb)), null,
-                      L("Windows does not share the memory temperature with apps."));
-        var divider = new Border { Height = 1, Background = Pal.Track, Margin = new Thickness(0, 12, 0, 12) };
-        Root.Content = U.Card(L("CPU & RAM"), "\u2699", U.V(0, cpu, divider, ram));
-    }
+        double memPct = m.MemTotal > 0 ? 100.0 * m.MemUsed / m.MemTotal : 0;
+        double used = m.MemUsed / gb, total = m.MemTotal / gb;
 
-    static UIElement Row(string title, double usage, Brush color, string detail, double? temp, string noTempTip)
-    {
-        var s = AppSettings.S;
-        var center = U.V(-3, U.T($"{Math.Round(usage)}%", 14, Pal.Text, FontWeights.Bold, digits: true),
-                         U.Upper(L("used"), 7));
-        ((FrameworkElement)center.Children[1]).HorizontalAlignment = HorizontalAlignment.Center;
-        var ring = U.Ring(usage / 100, color, center);
-        var tempText = U.T(L("Temp {0}", temp is double t ? s.FormatTemp(t) : "—"), 10.5, Pal.TempBrush(temp), FontWeights.Medium, digits: true);
-        if (temp == null) tempText.ToolTip = noTempTip;
-        var texts = U.V(3, U.T(title, 12.5, Pal.Text, FontWeights.SemiBold), U.T(detail, 10.5, Pal.Text2), tempText);
-        texts.VerticalAlignment = VerticalAlignment.Center;
-        texts.Margin = new Thickness(12, 0, 0, 0);
-        var g = new Grid();
-        // Keep the gauge's own drawing unmirrored in right-to-left; the grid still puts it on the right
-        ring.FlowDirection = FlowDirection.LeftToRight;
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.Children.Add(ring);
-        Grid.SetColumn(texts, 1);
-        g.Children.Add(texts);
-        return g;
-    }
-}
+        var cpuTemp = Line(L("Temp {0}", m.CpuTemp is double ct ? s.FormatTemp(ct) : "—"), Pal.TempBrush(m.CpuTemp),
+                           m.CpuTemp == null ? L("Windows shares the CPU temperature only on some PCs, and only with apps run as administrator.") : L("CPU temperature"));
+        var cpu = Column(m.CpuUsage / 100, UsageBrush(m.CpuUsage, Pal.Blue), Percent(m.CpuUsage), L("CPU"),
+                         Line(m.CpuName, null, m.CpuName), Line(L("{0} cores", m.Cores.ToString()), null, null), cpuTemp);
+        var ram = Column(memPct / 100, UsageBrush(memPct, Pal.Prayer), Percent(memPct), L("RAM"),
+                         Line(L("{0} of {1} GB", used.ToString("0.0", Lang.Culture), Math.Round(total).ToString()), null, null),
+                         Line(L("{0} GB free", Math.Max(0, total - used).ToString("0.0", Lang.Culture)), null, null),
+                         Line(L("Temp {0}", "—"), Pal.Text3, L("Windows does not share the memory temperature with apps.")));
 
-// MARK: - Battery
-
-public sealed class BatteryCard
-{
-    public ContentControl Root { get; } = new();
-
-    public void Rebuild()
-    {
-        var m = SystemMonitor.Shared;
-        var s = AppSettings.S;
+        var columns = new UniformGrid { Rows = 1, Columns = m.HasBattery ? 3 : 2 };
+        columns.Children.Add(cpu);
+        columns.Children.Add(ram);
+        var body = U.V(10, columns);
         if (!m.HasBattery)
         {
-            var none = U.V(4, U.T(L("This PC has no battery."), 11.5, Pal.Text2),
-                           U.T(L("Battery details appear on laptops and tablets."), 10, Pal.Text3));
-            Root.Content = U.Card(L("Battery"), "\u26A1", none);
+            body.Children.Add(U.V(2, U.T(L("This PC has no battery."), 10.5, Pal.Text2),
+                                     U.T(L("Battery details appear on laptops and tablets."), 9.5, Pal.Text3)));
+            Root.Content = U.Card(L("System"), "\u2699", body);
             return;
         }
 
         Brush color = m.IsCharging || m.OnPower ? Pal.Green : m.BatteryPercent <= 20 ? Pal.Red : m.BatteryPercent <= 40 ? Pal.Orange : Pal.Green;
         var pct = U.T($"{m.BatteryPercent}%", 14, Pal.Text, FontWeights.Bold, digits: true);
+        pct.HorizontalAlignment = HorizontalAlignment.Center;
         UIElement center = m.IsCharging || m.OnPower ? U.V(-2, Centered(U.Sym("\u26A1", 9, Pal.Green)), pct) : pct;
-        var ring = U.Ring(m.BatteryPercent / 100.0, color, center);
-        ring.FlowDirection = FlowDirection.LeftToRight;
-
-        string title = m.IsCharging ? L("Charging")
+        string state = m.IsCharging ? L("Charging")
             : m.OnPower ? (m.BatteryPercent >= 99 ? L("Fully charged") : L("Plugged in · not charging"))
             : L("On battery");
         string timeLine = m.MinutesRemaining is int mins
             ? (m.IsCharging ? L("{0} until full", U.Minutes(mins)) : L("{0} remaining", U.Minutes(mins)))
             : (m.OnPower && !m.IsCharging ? L("Power adapter connected") : L("Estimating time…"));
-        var texts = U.V(3, U.T(title, 12.5, Pal.Text, FontWeights.SemiBold), U.T(timeLine, 11, Pal.Text2, digits: true));
-        if (!m.OnPower && m.LastCharge is { } lc && lc.Percent > m.BatteryPercent)
-            texts.Children.Add(U.T(L("Used {0}% since unplugged", lc.Percent - m.BatteryPercent), 10, Pal.Text3).M(0, 3, 0, 0));
-        texts.VerticalAlignment = VerticalAlignment.Center;
-        texts.Margin = new Thickness(12, 0, 0, 0);
-        var top = new Grid();
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.Children.Add(ring);
-        Grid.SetColumn(texts, 1);
-        top.Children.Add(texts);
+        columns.Children.Add(Column(m.BatteryPercent / 100.0, color, center, L("Battery"), Line(state, null, null), Line(timeLine, null, null)));
 
-        string timeValue = m.MinutesRemaining is int mm ? U.Minutes(mm) : m.OnPower && !m.IsCharging ? L("On power") : L("Estimating…");
         string last = m.IsCharging ? L("Charging now") : m.OnPower ? L("Plugged in")
             : m.LastCharge is { } c ? $"{Ago(c.Date)} · {c.Percent}%" : "—";
         string capacity = m.CurrentMWh is int cur && m.FullChargeMWh is int full ? $"{cur / 1000.0:0.0} / {full / 1000.0:0.0} Wh" : "—";
+        string sinceUnplugged = m.OnPower ? L("On power") : m.LastCharge is { } lc ? $"{Math.Max(0, lc.Percent - m.BatteryPercent)}%" : "—";
         Brush? health = m.HealthPercent switch { < 70 => Pal.Red, < 80 => Pal.Orange, not null => Pal.Green, _ => null };
         Brush? temp = m.BatteryTemp switch { >= 45 => Pal.Red, >= 38 => Pal.Orange, _ => null };
 
-        var tiles = new Grid();
-        for (int i = 0; i < 2; i++) tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (int i = 0; i < 3; i++) tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var items = new[]
         {
-            U.Tile(m.IsCharging ? L("Time to full") : L("Time left"), timeValue),
             U.Tile(L("Last charged"), last),
-            U.Tile(L("Since full charge"), capacity),
+            U.Tile(L("Charge"), capacity),
             U.Tile(L("Health"), m.HealthPercent is int h ? $"{h}%" : "—", health),
             U.Tile(L("Cycle count"), m.CycleCount?.ToString() ?? "—"),
             U.Tile(L("Temperature"), m.BatteryTemp is double bt ? s.FormatTemp(bt) : "—", temp),
+            U.Tile(L("Since unplugged"), sinceUnplugged),
         };
-        items[5].ToolTip = m.BatteryTemp == null ? L("This PC does not share the battery temperature with apps.") : null;
+        items[1].ToolTip = L("Charge left out of the full charge");
+        items[4].ToolTip = m.BatteryTemp == null ? L("This PC does not share the battery temperature with apps.") : L("Battery temperature");
+        items[5].ToolTip = L("How much of the battery has been used since it was last unplugged");
+        var tiles = new Grid();
+        for (int i = 0; i < 3; i++) tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int i = 0; i < 2; i++) tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (int i = 0; i < items.Length; i++)
         {
-            items[i].Margin = new Thickness(i % 2 == 1 ? 3 : 0, i >= 2 ? 6 : 0, i % 2 == 0 ? 3 : 0, 0);
-            Grid.SetColumn(items[i], i % 2);
-            Grid.SetRow(items[i], i / 2);
+            int col = i % 3;
+            items[i].Margin = new Thickness(col == 0 ? 0 : 3, i >= 3 ? 6 : 0, col == 2 ? 0 : 3, 0);
+            Grid.SetColumn(items[i], col);
+            Grid.SetRow(items[i], i / 3);
             tiles.Children.Add(items[i]);
         }
-        Root.Content = U.Card(L("Battery"), "\u26A1", U.V(10, top, tiles));
+        body.Children.Add(tiles.M(0, 10, 0, 0));
+        Root.Content = U.Card(L("System"), "\u2699", body);
+    }
+
+    static Brush UsageBrush(double v, Brush normal) => v >= 90 ? Pal.Red : v >= 75 ? Pal.Orange : normal;
+
+    static UIElement Percent(double v)
+    {
+        var center = U.V(-3, U.T($"{Math.Round(v)}%", 14, Pal.Text, FontWeights.Bold, digits: true), U.Upper(L("used"), 7));
+        foreach (FrameworkElement e in center.Children) e.HorizontalAlignment = HorizontalAlignment.Center;
+        return center;
+    }
+
+    static TextBlock Line(string text, Brush? brush, string? tip)
+    {
+        var t = U.T(text, 10, brush ?? Pal.Text2, brush == null ? FontWeights.Normal : FontWeights.Medium, digits: true);
+        t.HorizontalAlignment = HorizontalAlignment.Center;
+        t.TextAlignment = TextAlignment.Center;
+        if (tip != null) t.ToolTip = tip;
+        return t;
+    }
+
+    /// A ring with a title and a few lines of details under it
+    static UIElement Column(double fraction, Brush color, UIElement center, string title, params TextBlock[] lines)
+    {
+        var ring = U.Ring(fraction, color, center);
+        // Keep the gauge's own drawing unmirrored in right-to-left
+        ring.FlowDirection = FlowDirection.LeftToRight;
+        ring.HorizontalAlignment = HorizontalAlignment.Center;
+        var head = U.T(title, 12, Pal.Text, FontWeights.SemiBold);
+        head.HorizontalAlignment = HorizontalAlignment.Center;
+        var stack = U.V(2, ring, head.M(0, 3, 0, 0));
+        foreach (var l in lines) stack.Children.Add(l.M(0, 2, 0, 0));
+        stack.Margin = new Thickness(2, 0, 2, 0);
+        return stack;
     }
 
     static FrameworkElement Centered(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Center; return e; }

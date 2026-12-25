@@ -90,7 +90,11 @@ public sealed class NowPlaying
                 var props = await s.TryGetMediaPropertiesAsync();
                 var playback = s.GetPlaybackInfo();
                 var timeline = s.GetTimelineProperties();
-                if (props != null && !string.IsNullOrWhiteSpace(props.Title))
+                var status = playback.PlaybackStatus;
+                bool active = status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+                              || status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused;
+                // Audio without a title (a sound file in a browser, many web players, voice notes) still shows
+                if (props != null && (!string.IsNullOrWhiteSpace(props.Title) || active))
                 {
                     var controls = playback.Controls;
                     double duration = Math.Max(0, (timeline.EndTime - timeline.StartTime).TotalSeconds);
@@ -100,7 +104,7 @@ public sealed class NowPlaying
                     var now = DateTime.Now;
                     if (updated.Year < 2000 || updated > now.AddMinutes(1)) updated = now;
                     info = new NowPlayingInfo(
-                        props.Title.Trim(), props.Artist?.Trim() ?? "", AppName(s.SourceAppUserModelId),
+                        string.IsNullOrWhiteSpace(props.Title) ? L("Untitled") : props.Title.Trim(), props.Artist?.Trim() ?? "", AppName(s.SourceAppUserModelId),
                         playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
                         duration, Math.Max(0, (timeline.Position - timeline.StartTime).TotalSeconds), updated,
                         playback.PlaybackRate ?? 1,

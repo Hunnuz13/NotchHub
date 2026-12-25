@@ -31,6 +31,8 @@ public sealed class SystemMonitor
     public double CpuUsage { get; private set; }
     public double? CpuTemp { get; private set; }
     public string CpuName { get; } = ReadCpuName();
+    /// Processor cores; the number of logical processors until the physical cores are known
+    public int Cores { get; private set; } = Environment.ProcessorCount;
     public ulong MemUsed { get; private set; }
     public ulong MemTotal { get; private set; }
 
@@ -56,6 +58,17 @@ public sealed class SystemMonitor
             if (e.Mode == PowerModes.StatusChange) ui.BeginInvoke(() => { ReadPower(); Changed?.Invoke(); });
         };
         Refresh();
+        // Physical cores come from WMI, off the UI thread
+        Task.Run(() =>
+        {
+            try
+            {
+                using var q = new ManagementObjectSearcher("SELECT NumberOfCores FROM Win32_Processor");
+                int n = q.Get().Cast<ManagementObject>().Sum(o => Convert.ToInt32(o["NumberOfCores"] ?? 0));
+                if (n > 0) ui.BeginInvoke(() => Cores = n);
+            }
+            catch { /* keeps the logical count */ }
+        });
     }
 
     /// Fast refreshes while the panel is open

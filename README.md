@@ -31,9 +31,11 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 
 ## What's in the panel
 
-**CPU & RAM** — usage and temperature for the processor and memory.
-
-**Battery** — charge, time left or time to full, when it was last charged, charge left out of the full charge, battery health, cycle count and battery temperature.
+**System** — CPU, RAM and Battery in one card, as three rings side by side:
+- **CPU:** usage, the processor's name, the number of cores, the temperature and whether it is running normally or hot.
+- **RAM:** usage, how much is used out of the total, how much is free, and the temperature.
+- **Battery:** charge, charging or on battery, and the time left or time to full.
+- Below them, the battery details: when it was last charged, charge left out of the full charge, health, cycle count, battery temperature, and how much was used since it was unplugged.
 
 **Time & Date**
 - A live clock and today's date in both calendars: *Saturday, 19 December 2026 · 10 Rajab 1448 AH · السبت ١٠ رجب ١٤٤٨ هـ*.
@@ -59,7 +61,7 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 
 **English and العربية** — the whole app (panel, Settings, menus and notifications) is in English or Arabic. Arabic is laid out right to left. Times and numbers use 0–9 digits; the Arabic Hijri line keeps Arabic-Indic digits. By default the app follows your computer's language: Arabic if it is set to Arabic, English for any other language. You can choose another in **Settings › Appearance › Language**.
 
-The panel fits any screen from 13" to 19" and larger: it scales down slightly on small or low-resolution screens (13" laptops, 1280-wide displays) and grows gradually on wider ones — about 110% on 15"–16" laptops and up to 125% on 17"–19" Full HD screens and larger monitors — without ever covering more than about 45% of the screen's height. Its colors follow light or dark mode.
+The panel fits any screen from 13" to 19" and larger: it shows at full size on 13" laptops, scales down slightly on low-resolution screens (for example 1280-wide displays) and grows gradually on wider ones — about 110% on 15"–16" laptops and up to 125% on 17"–19" Full HD screens and larger monitors — without ever covering more than about 45% of the screen's height. Its colors follow light or dark mode.
 
 ---
 
@@ -198,7 +200,7 @@ Open with **right-click on the tray icon › Settings…**.
 
 - Windows shares the CPU and battery temperature only on some PCs, usually only with apps run as administrator, and never shares the RAM temperature. Anything Windows doesn't share shows "—"; hover over it to see why.
 - Battery capacity is shown in watt-hours (Wh), as Windows reports it.
-- On desktop PCs without a battery, the Battery card says so.
+- On desktop PCs without a battery, the System card shows CPU and RAM only and says there is no battery.
 
 ### Uninstall
 
@@ -221,6 +223,30 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 ## Version history
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
+
+### 1.4.1 — 25 December 2026
+**Improved**
+- **CPU, RAM and Battery in one card.** The new **System** card shows three rings side by side — CPU, RAM and Battery — with the battery details as tiles below.
+- **More about CPU and RAM:** the processor's name, its number of cores, temperature and state; RAM used out of the total, free memory and temperature.
+- **The panel is narrower again,** so it fits 13" laptops at full size.
+
+**Bug fix**
+- **Now Playing shows sound without a title** — a sound file played in the browser, many web players, voice notes — as "Untitled", with Play / Pause and the timeline. Before, only media with a title appeared.
+
+<details>
+<summary><b>بالعربية</b></summary>
+<div dir="rtl">
+
+**تحسينات**
+- **المعالج والذاكرة والبطارية في بطاقة واحدة.** بطاقة **النظام** الجديدة تعرض ثلاث حلقات جنبًا إلى جنب — المعالج والذاكرة والبطارية — وتفاصيل البطارية في مربعات أسفلها.
+- **تفاصيل أكثر عن المعالج والذاكرة:** اسم المعالج وعدد الأنوية والحرارة والحالة؛ والذاكرة المستخدمة من الإجمالي والمتاحة والحرارة.
+- **اللوحة أضيق من جديد،** فتظهر بحجمها الكامل على شاشات 13 بوصة.
+
+**إصلاح**
+- **«قيد التشغيل» يعرض الصوت الذي ليس له عنوان** — ملف صوتي في المتصفح، وكثير من مشغلات الويب، والرسائل الصوتية — باسم «بدون عنوان»، مع زر التشغيل / الإيقاف المؤقت والشريط الزمني. من قبل، كان يظهر فقط ما له عنوان.
+
+</div>
+</details>
 
 ### 1.4.0 — 25 December 2026
 **New: Now Playing**

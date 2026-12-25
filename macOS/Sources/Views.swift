@@ -82,8 +82,7 @@ struct PanelView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            ChipSection().frame(width: 196)
-            BatterySection().frame(width: 240)
+            SystemSection().frame(width: 370)
             TimeDateSection().frame(width: 250)
             PrayerSection().frame(width: 256)
             NowPlayingSection().frame(width: 200)
@@ -183,57 +182,130 @@ func tempColor(_ t: Double?) -> Color {
     return Palette.green
 }
 
-struct BatterySection: View {
+/// CPU, RAM and Battery in one card: three rings with their details, and the battery details as tiles below.
+struct SystemSection: View {
     @ObservedObject var mon = SystemMonitor.shared
     @ObservedObject var settings = AppSettings.shared
 
     var body: some View {
-        Card(title: L("Battery"), symbol: "battery.75percent") {
-            if !mon.hasBattery {
-                Text(L("This Mac has no battery.")).font(.system(size: 11)).foregroundStyle(.secondary)
-            } else {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 12) {
-                        RingGauge(value: Double(mon.batteryPercent) / 100, color: batteryColor) {
-                            VStack(spacing: 0) {
-                                if mon.isCharging || mon.onPower {
-                                    Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.green)
-                                }
-                                Text("\(mon.batteryPercent)%")
-                                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                            }
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(stateTitle).font(.system(size: 12.5, weight: .semibold))
-                            Text(timeLine).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
-                            if let used = usedSinceCharge {
-                                Text(used).font(.system(size: 10)).foregroundStyle(.tertiary)
-                            }
-                        }
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        Spacer(minLength: 0)
-                    }
-
+        Card(title: L("System"), symbol: "cpu") {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .top, spacing: 6) {
+                    cpuColumn
+                    memoryColumn
+                    if mon.hasBattery { batteryColumn }
+                }
+                if mon.hasBattery {
                     Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                         GridRow {
-                            StatTile(label: mon.isCharging ? L("Time to full") : L("Time left"), value: timeValue)
                             StatTile(label: L("Last charged"), value: lastChargedValue)
-                        }
-                        GridRow {
-                            StatTile(label: L("Since full charge"), value: capacityValue)
+                            StatTile(label: L("Charge"), value: capacityValue)
+                                .help(L("Charge left out of the full charge"))
                             StatTile(label: L("Health"), value: mon.healthPercent.map { "\($0)%" } ?? "—", tint: healthColor)
                         }
                         GridRow {
                             StatTile(label: L("Cycle count"), value: mon.cycleCount.map { "\($0)" } ?? "—")
                             StatTile(label: L("Temperature"), value: mon.batteryTemp.map { settings.tempUnit.format($0) } ?? "—",
                                      tint: batteryTempColor)
+                                .help(L("Battery temperature"))
+                            StatTile(label: L("Since unplugged"), value: usedSinceUnplugged)
+                                .help(L("How much of the battery has been used since it was last unplugged"))
                         }
                     }
+                } else {
+                    Text(L("This Mac has no battery.")).font(.system(size: 10.5)).foregroundStyle(.secondary)
                 }
             }
         }
     }
+
+    // MARK: Columns
+
+    private func column<Center: View>(value: Double, color: Color, title: String, lines: [(String, Color?, String?)],
+                                      @ViewBuilder center: () -> Center) -> some View {
+        VStack(spacing: 3) {
+            RingGauge(value: value, color: color, center: center)
+            Text(title).font(.system(size: 12, weight: .semibold)).padding(.top, 2)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line.0)
+                    .font(.system(size: 10, weight: line.1 == nil ? .regular : .medium))
+                    .foregroundStyle(line.1 ?? .secondary)
+                    .monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .help(line.2 ?? line.0)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func percentCenter(_ v: Double) -> some View {
+        VStack(spacing: -1) {
+            Text("\(Int(v.rounded()))%").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(L("used").uppercased()).font(.system(size: 7, weight: .semibold)).foregroundStyle(.tertiary)
+        }
+    }
+
+    private var cpuColumn: some View {
+        let temp = mon.cpuTemp.map { settings.tempUnit.format($0) } ?? "—"
+        return column(value: mon.cpuUsage / 100, color: usageColor(mon.cpuUsage, normal: .accentColor), title: L("CPU"),
+                      lines: [(SystemMonitor.chipName, nil, nil),
+                              (L("{0} cores", "\(SystemMonitor.coreCount)"), nil, nil),
+                              ("\(temp) · \(thermalText)", tempColor(mon.cpuTemp), L("CPU temperature"))]) {
+            percentCenter(mon.cpuUsage)
+        }
+    }
+
+    private var memoryColumn: some View {
+        let gb = 1_073_741_824.0
+        let used = Double(mon.memUsed) / gb, total = Double(mon.memTotal) / gb
+        let temp = mon.memTemp.map { settings.tempUnit.format($0) } ?? "—"
+        return column(value: memPercent / 100, color: usageColor(memPercent, normal: Palette.prayer), title: L("RAM"),
+                      lines: [(L("{0} of {1} GB", String(format: "%.1f", used), String(format: "%.0f", total)), nil, nil),
+                              (L("{0} GB free", String(format: "%.1f", max(0, total - used))), nil, nil),
+                              (L("Temp {0}", temp), tempColor(mon.memTemp),
+                               mon.memTempDedicated ? L("RAM temperature")
+                                   : L("This Mac's RAM is built into the chip, so this is the chip sensor next to it."))]) {
+            percentCenter(memPercent)
+        }
+    }
+
+    private var batteryColumn: some View {
+        column(value: Double(mon.batteryPercent) / 100, color: batteryColor, title: L("Battery"),
+               lines: [(stateTitle, nil, nil), (timeLine, nil, nil)]) {
+            VStack(spacing: 0) {
+                if mon.isCharging || mon.onPower {
+                    Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.green)
+                }
+                Text("\(mon.batteryPercent)%")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+            }
+        }
+    }
+
+    // MARK: CPU & RAM
+
+    private var memPercent: Double {
+        mon.memTotal > 0 ? Double(mon.memUsed) / Double(mon.memTotal) * 100 : 0
+    }
+
+    private func usageColor(_ v: Double, normal: Color) -> Color {
+        if v >= 90 { return Palette.red }
+        if v >= 75 { return Palette.orange }
+        return normal
+    }
+
+    private var thermalText: String {
+        switch mon.thermalState {
+        case .nominal: return L("Normal")
+        case .fair: return L("Warm")
+        case .serious: return L("Hot · slowing down")
+        case .critical: return L("Very hot")
+        @unknown default: return ""
+        }
+    }
+
+    // MARK: Battery
 
     private var batteryColor: Color {
         if mon.isCharging || mon.onPower { return Palette.green }
@@ -255,16 +327,10 @@ struct BatterySection: View {
         return mon.isCharging ? L("{0} until full", formatMinutes(m)) : L("{0} remaining", formatMinutes(m))
     }
 
-    private var timeValue: String {
-        if let m = mon.minutesRemaining { return formatMinutes(m) }
-        if mon.onPower && !mon.isCharging { return L("On power") }
-        return L("Estimating…")
-    }
-
-    /// How much of the battery has been used since it was last unplugged.
-    private var usedSinceCharge: String? {
-        guard !mon.onPower, let c = mon.lastCharge, c.exact, c.percent > mon.batteryPercent else { return nil }
-        return L("Used {0}% since unplugged", c.percent - mon.batteryPercent)
+    private var usedSinceUnplugged: String {
+        if mon.onPower { return L("On power") }
+        guard let c = mon.lastCharge, c.exact else { return "—" }
+        return "\(max(0, c.percent - mon.batteryPercent))%"
     }
 
     private var lastChargedValue: String {
@@ -298,96 +364,6 @@ struct BatterySection: View {
         if t >= 45 { return Palette.red }
         if t >= 38 { return Palette.orange }
         return nil
-    }
-}
-
-// MARK: - CPU & Memory
-
-struct UsageBar: View {
-    let value: Double   // 0...100
-    let color: Color
-
-    var body: some View {
-        HStack(spacing: 6) {
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.track)
-                    Capsule().fill(color)
-                        .frame(width: max(4, g.size.width * min(1, value / 100)))
-                        .animation(.easeOut(duration: 0.4), value: value)
-                }
-            }
-            .frame(height: 5)
-            Text("\(Int(value.rounded()))%")
-                .font(.system(size: 10, weight: .medium)).monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .trailing)
-        }
-    }
-}
-
-struct ChipSection: View {
-    @ObservedObject var mon = SystemMonitor.shared
-    @ObservedObject var settings = AppSettings.shared
-
-    var body: some View {
-        Card(title: L("CPU & RAM"), symbol: "cpu") {
-            VStack(alignment: .leading, spacing: 10) {
-                row(title: L("CPU"), temp: mon.cpuTemp, detail: thermalText, usage: mon.cpuUsage, barColor: .accentColor,
-                    tempHelp: L("CPU temperature"))
-
-                Divider().opacity(0.6)
-
-                row(title: L("RAM"), temp: mon.memTemp, detail: memoryText, usage: memPercent, barColor: memColor,
-                    tempHelp: mon.memTempDedicated ? L("RAM temperature")
-                        : L("This Mac's RAM is built into the chip, so this is the chip sensor next to it."))
-            }
-        }
-    }
-
-    private func row(title: String, temp: Double?, detail: String, usage: Double, barColor: Color, tempHelp: String) -> some View {
-        HStack(spacing: 12) {
-            RingGauge(value: (temp ?? 0) / 105, color: tempColor(temp)) {
-                VStack(spacing: 0) {
-                    Text(temp.map { settings.tempUnit.format($0) } ?? "—")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                    Text(L("TEMP")).font(.system(size: 7, weight: .semibold)).foregroundStyle(.tertiary)
-                }
-            }
-            .help(tempHelp)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 12.5, weight: .semibold))
-                Text(detail).font(.system(size: 10.5)).foregroundStyle(.secondary).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                UsageBar(value: usage, color: barColor)
-            }
-        }
-    }
-
-    private var memPercent: Double {
-        mon.memTotal > 0 ? Double(mon.memUsed) / Double(mon.memTotal) * 100 : 0
-    }
-
-    private var memColor: Color {
-        if memPercent >= 90 { return Palette.red }
-        if memPercent >= 75 { return Palette.orange }
-        return Palette.prayer
-    }
-
-    private var memoryText: String {
-        let gb = 1_073_741_824.0
-        return L("{0} of {1} GB used", String(format: "%.1f", Double(mon.memUsed) / gb), String(format: "%.0f", Double(mon.memTotal) / gb))
-    }
-
-    private var thermalText: String {
-        switch mon.thermalState {
-        case .nominal: return L("Normal")
-        case .fair: return L("Warm")
-        case .serious: return L("Hot · slowing down")
-        case .critical: return L("Very hot")
-        @unknown default: return ""
-        }
     }
 }
 

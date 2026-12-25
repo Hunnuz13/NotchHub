@@ -5,6 +5,24 @@ import IOKit.ps
 final class SystemMonitor: ObservableObject {
     static let shared = SystemMonitor()
 
+    /// The processor's name, for example "Apple M3 Pro"
+    static let chipName: String = {
+        var size = 0
+        guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 1 else { return "Mac" }
+        var buf = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("machdep.cpu.brand_string", &buf, &size, nil, 0) == 0 else { return "Mac" }
+        // Intel names carry extras such as "(R)" and "CPU @ 2.30GHz"
+        return String(cString: buf).replacingOccurrences(of: "(R)", with: "").replacingOccurrences(of: "(TM)", with: "")
+            .components(separatedBy: " CPU").first!.trimmingCharacters(in: .whitespaces)
+    }()
+
+    /// Physical processor cores
+    static let coreCount: Int = {
+        var n: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.physicalcpu", &n, &size, nil, 0) == 0 && n > 0 ? Int(n) : ProcessInfo.processInfo.activeProcessorCount
+    }()
+
     @Published var hasBattery = true
     @Published var batteryPercent: Int = 0
     @Published var isCharging = false

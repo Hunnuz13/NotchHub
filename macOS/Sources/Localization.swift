@@ -295,6 +295,18 @@ private let arabicStrings: [String: String] = [
     "Match System uses Arabic when your Mac is in Arabic, and English for any other language.":
         "«حسب النظام» يعرض العربية إذا كانت لغة جهازك العربية، والإنجليزية لأي لغة أخرى.",
 
+    // System card (1.4.1)
+    "System": "النظام",
+    "Charge": "الشحن",
+    "Charge left out of the full charge": "الشحن المتبقي من الشحن الكامل",
+    "Battery temperature": "حرارة البطارية",
+    "Since unplugged": "منذ فصل الشاحن",
+    "How much of the battery has been used since it was last unplugged": "كم استُهلك من البطارية منذ آخر فصل للشاحن",
+    "{0} cores": "الأنوية: {0}",
+    "{0} of {1} GB": "{0} من {1} غيغابايت",
+    "{0} GB free": "{0} غيغابايت متاحة",
+    "Temp {0}": "الحرارة {0}",
+    "used": "مستخدم",
     // Salah progress and Now Playing (1.4.0)
     "Prayed {0} of 5": "صلّيت {0} من 5",
     "You can tick {0} once its time comes": "يمكنك تحديد {0} عند دخول وقتها",
@@ -303,6 +315,7 @@ private let arabicStrings: [String: String] = [
     "Your Salah today: {0}%": "صلاتك اليوم: {0}%",
     "Your Salah that day: {0}%": "صلاتك في ذلك اليوم: {0}%",
     "Now Playing": "قيد التشغيل",
+    "Untitled": "بدون عنوان",
     "Nothing playing": "لا شيء قيد التشغيل",
     "Play a video or music in any app or browser": "شغّل فيديو أو موسيقى في أي تطبيق أو متصفح",
     "Live": "مباشر",

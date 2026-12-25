@@ -21,7 +21,7 @@ public sealed class PanelWindow : Window
     const double ContentHeight = 300;
     const double ShadowMargin = 24;
     const double TopInset = 12;
-    const double MinDesignWidth = 1474, MaxDesignWidth = 1690;
+    const double MinDesignWidth = 1398, MaxDesignWidth = 1614;
     /// How big the panel is drawn for a screen of this width (in Windows' scaled pixels). Between two steps the size
     /// changes gradually: 13"–14" laptops 100%, 15"–16" about 110%, 17"–19" screens and wider up to 125%.
     static readonly (double Width, double Scale)[] ScaleSteps = { (1600, 1.0), (1680, 1.1), (1920, 1.25) };
@@ -33,8 +33,7 @@ public sealed class PanelWindow : Window
     readonly Grid cardsHost = new();
     readonly Border shape;
     readonly Grid root;
-    readonly ChipCard chip = new();
-    readonly BatteryCard battery = new();
+    readonly SystemCard system = new();
     readonly TimeDateCard timeDate = new();
     readonly PrayerCard prayer = new();
     readonly NowPlayingCard nowPlaying = new();
@@ -65,15 +64,15 @@ public sealed class PanelWindow : Window
         ResizeMode = ResizeMode.NoResize;
         Title = "NotchHub";
 
-        // Columns: CPU & RAM | Battery | Time & Date | Prayer Times | Now Playing | Clipboard
-        double[] widths = { 196, 240, 250, 256, 200 };
+        // Columns: System (CPU, RAM, Battery) | Time & Date | Prayer Times | Now Playing | Clipboard
+        double[] widths = { 370, 250, 256, 200 };
         foreach (var w in widths)
         {
             cardsHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
             cardsHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
         }
         cardsHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var cards = new FrameworkElement[] { chip.Root, battery.Root, timeDate.Root, prayer.Root, nowPlaying.Root, clipboard.Root };
+        var cards = new FrameworkElement[] { system.Root, timeDate.Root, prayer.Root, nowPlaying.Root, clipboard.Root };
         for (int i = 0; i < cards.Length; i++) { Grid.SetColumn(cards[i], i * 2); cardsHost.Children.Add(cards[i]); }
         cardsHost.Margin = new Thickness(14, TopInset, 14, 14);
         cardsHost.LayoutTransform = scale;
@@ -115,7 +114,7 @@ public sealed class PanelWindow : Window
         hover.Start();
         second.Tick += (_, _) => { var now = DateTime.Now; timeDate.Tick(now); prayer.Tick(now); nowPlaying.Tick(now); };
 
-        SystemMonitor.Shared.Changed += () => { if (expanded) { chip.Rebuild(); battery.Rebuild(); } };
+        SystemMonitor.Shared.Changed += () => { if (expanded) system.Rebuild(); };
         ClipboardStore.Shared.Changed += () => clipboard.Rebuild();
         CalendarState.Changed += () => { var now = DateTime.Now; timeDate.Rebuild(now); prayer.Rebuild(now); };
         AppSettings.Changed += () => { if (expanded) RefreshAll(); };
@@ -145,7 +144,7 @@ public sealed class PanelWindow : Window
     void RefreshAll()
     {
         var now = DateTime.Now;
-        chip.Rebuild(); battery.Rebuild(); timeDate.Rebuild(now); prayer.Rebuild(now); nowPlaying.Rebuild(); clipboard.Rebuild();
+        system.Rebuild(); timeDate.Rebuild(now); prayer.Rebuild(now); nowPlaying.Rebuild(); clipboard.Rebuild();
     }
 
     /// Fits the panel to the screen, from 13" laptops to 19" monitors and larger.
