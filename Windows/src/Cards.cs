@@ -906,6 +906,7 @@ public sealed class NowPlayingCard
     {
         var dot = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Fill = Pal.Red, VerticalAlignment = VerticalAlignment.Center };
         elapsed = U.T(Time(i.Position(DateTime.Now)), 9.5, Pal.Text2, FontWeights.Medium, digits: true);
+        elapsed.TextAlignment = TextAlignment.Left;   // the timeline runs left to right in every language
         var row = U.Spread(U.H(4, dot, U.T(L("Live"), 10, Pal.Text2, FontWeights.SemiBold)), elapsed);
         row.FlowDirection = FlowDirection.LeftToRight;
         return row;
@@ -960,6 +961,7 @@ public sealed class NowPlayingCard
         }
 
         elapsed = U.T(Time(pos), 9.5, Pal.Text2, FontWeights.Medium, digits: true);
+        elapsed.TextAlignment = TextAlignment.Left;   // the timeline runs left to right in every language
         var times = U.Spread(elapsed, U.T(Time(i.Duration), 9.5, Pal.Text2, FontWeights.Medium, digits: true));
         var stack = U.V(3, hit, times);
         // A timeline runs left to right in every language
