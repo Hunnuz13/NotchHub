@@ -95,23 +95,28 @@ public static class U
     {
         var t = new TextBlock
         {
-            Text = Bidi(text), FontSize = size, Foreground = brush ?? Pal.Text, FontWeight = weight ?? FontWeights.Normal,
+            Text = text, FontSize = size, Foreground = brush ?? Pal.Text, FontWeight = weight ?? FontWeights.Normal,
             FontFamily = Font, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
         };
         if (digits) Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
+        if (LeftToRightInArabic(text))
+        {
+            t.FlowDirection = FlowDirection.LeftToRight;
+            t.TextAlignment = TextAlignment.Right;
+        }
         return t;
     }
 
-    /// In Arabic, text without Arabic letters (a link, a processor's name, "41.8 / 55.0 Wh", "GMT+3") keeps its
-    /// left-to-right order instead of being turned around by the right-to-left layout
-    static string Bidi(string text)
+    /// In Arabic, text without Arabic letters (a link, a processor's name, "41.8 / 55.0 Wh", "GMT+3") is laid out left
+    /// to right, so the right-to-left layout does not turn its parts around; it still lines up on the right
+    static bool LeftToRightInArabic(string text)
     {
-        if (!Lang.IsArabic || text.Length == 0 || !text.Any(char.IsLetterOrDigit)) return text;
-        foreach (var c in text) if (c >= '\u0590' && c <= '\u08FF') return text;
-        return "\u202A" + text + "\u202C";
+        if (!Lang.IsArabic || text.Length == 0 || !text.Any(char.IsLetterOrDigit)) return false;
+        foreach (var c in text) if (c >= '\u0590' && c <= '\u08FF') return false;
+        return true;
     }
 
-        public static TextBlock Sym(string glyph, double size, Brush? brush = null)
+    public static TextBlock Sym(string glyph, double size, Brush? brush = null)
     {
         var t = T(glyph, size, brush);
         t.FontFamily = Symbols;
