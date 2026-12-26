@@ -58,6 +58,9 @@ public sealed class SettingsWindow : Window
     ProgressBar? updateBar;
     TextBlock? updateText;
 
+    /// The open Settings window switches its icon when Windows switches between light and dark
+    public static void UpdateOpenIcon() => open?.UpdateIcon();
+
     /// Light icon in light mode, dark icon in dark mode
     void UpdateIcon()
     {

@@ -19,6 +19,7 @@ public static class SalahLog
 
     static Dictionary<string, List<string>> Load()
     {
+        if (Demo.Active) return Demo.Salah();
         try
         {
             if (File.Exists(FilePath))
@@ -42,7 +43,7 @@ public static class SalahLog
         if (!days.TryGetValue(k, out var list)) days[k] = list = new();
         if (!list.Remove(p.ToString())) list.Add(p.ToString());
         if (list.Count == 0) days.Remove(k);
-        try { File.WriteAllText(FilePath, JsonSerializer.Serialize(days)); } catch { }
+        if (!Demo.Active) try { File.WriteAllText(FilePath, JsonSerializer.Serialize(days)); } catch { }
         Changed?.Invoke();
     }
 

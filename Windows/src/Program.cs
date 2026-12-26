@@ -29,6 +29,8 @@ public sealed class App : Application
     {
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (e.Args.Contains("--render-arabic")) Lang.Test = true;
+        if (e.Args.Contains("--render-english")) Lang.Test = false;
         Lang.Apply();
         ApplyControlTheme();
 
@@ -37,7 +39,24 @@ public sealed class App : Application
         LocationService.Shared.Start();
         PrayerReminder.Shared.Start();
         NowPlaying.Shared.Start();
+        // Testing aid for the README pictures: --render-window FILE.png [--render-dark] [--render-arabic|--render-english] [--demo]
+        int render = Array.IndexOf(e.Args, "--render-window");
+        if (render >= 0 && render + 1 < e.Args.Length)
+        {
+            var path = System.IO.Path.GetFullPath(e.Args[render + 1]);
+            bool dark = e.Args.Contains("--render-dark");
+            var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            wait.Tick += (_, _) =>
+            {
+                wait.Stop();
+                try { panel.RenderTo(path, dark); } catch (Exception ex) { Console.Error.WriteLine(ex); }
+                Shutdown();
+            };
+            wait.Start();
+            return;
+        }
         SetupTray(panel);
+        if (!Demo.Active) AppIcons.Apply();
         if (e.Args.Contains("--updated"))   // started by the setup after an update
         {
             UpdateChecker.CleanUp();
@@ -66,6 +85,8 @@ public sealed class App : Application
         {
             if (AppSettings.S.Theme == AppTheme.System) panel.ApplyTheme();
             UpdateTrayIcon();
+            SettingsWindow.UpdateOpenIcon();
+            AppIcons.Apply();
         });
     }
 

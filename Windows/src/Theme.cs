@@ -64,13 +64,9 @@ public static class Pal
         catch { return false; }
     }
 
-    /// Which app icon to show: the light one in light mode, the dark one otherwise
-    public static bool UseLightIcon(bool forTaskbar) => AppSettings.S.Theme switch
-    {
-        AppTheme.Light => true,
-        AppTheme.Dark => false,
-        _ => forTaskbar ? TaskbarIsLight() : !SystemIsDark(),
-    };
+    /// Which app icon to show: the light one when Windows is in light mode, the dark one otherwise.
+    /// It follows Windows, whatever NotchHub's own Appearance is set to
+    public static bool UseLightIcon(bool forTaskbar) => forTaskbar ? TaskbarIsLight() : !SystemIsDark();
 
     public static System.Uri IconUri(bool light) =>
         new($"pack://application:,,,/Assets/AppIcon-{(light ? "light" : "dark")}.png");

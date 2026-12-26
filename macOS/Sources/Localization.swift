@@ -301,6 +301,7 @@ private let arabicStrings: [String: String] = [
     "Open {0}": "فتح {0}",
     // Several players (1.4.3)
     "+{0} more": "+{0} أخرى",
+    "Makkah, Saudi Arabia": "مكة المكرمة، السعودية",
     // Play / Pause for browsers only (1.4.4)
     "Playing": "يعمل الآن",
     "Play and pause it in {0}; NotchHub controls browsers only.": "شغّله أو أوقفه من {0}؛ يتحكّم NotchHub في المتصفحات فقط.",

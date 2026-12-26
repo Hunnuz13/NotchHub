@@ -166,6 +166,7 @@ final class PrayerReminder: NSObject, ObservableObject, UNUserNotificationCenter
     private static let window: TimeInterval = 120
 
     func start() {
+        guard !Demo.active else { return }   // the README pictures send no notifications
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in self?.refreshPermission() }

@@ -90,7 +90,32 @@ jobs:
           if (-not $p) { throw "NotchHub did not open again after the update" }
           "Running: $($p.Path)"
           if (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name NotchHub -ErrorAction SilentlyContinue) { throw "The update added NotchHub to startup" }
+          # The Start menu shortcut shows the light or dark icon, as Windows' mode is
+          $lnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter NotchHub.lnk -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($lnk) { "Start menu shortcut icon: " + (New-Object -ComObject WScript.Shell).CreateShortcut($lnk.FullName).IconLocation }
           Stop-Process -Name NotchHub -Force
+      # The README pictures, drawn with sample data (nothing from this machine but the processor and memory)
+      - name: Draw the README pictures
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          tzutil /s "Arab Standard Time"
+          New-Item -ItemType Directory -Force pictures | Out-Null
+          $looks = @(@("windows-light.png", "--render-english"), @("windows-dark-arabic.png", "--render-arabic", "--render-dark"))
+          foreach ($look in $looks) {
+            $argv = @("--demo", "--render-window", "pictures/$($look[0])") + $look[1..($look.Length - 1)]
+            $p = Start-Process out/win-x64/NotchHub.exe -ArgumentList $argv -PassThru
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "NotchHub did not finish drawing $($look[0])" }
+          }
+          Get-ChildItem pictures
+      - uses: actions/upload-artifact@v7
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        continue-on-error: true
+        with:
+          name: NotchHub-Windows-pictures
+          path: pictures/*.png
       - uses: actions/upload-artifact@v7
         with:
           name: NotchHub-Windows

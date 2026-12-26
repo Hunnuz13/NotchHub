@@ -126,6 +126,29 @@ public sealed class PanelWindow : Window
         NowPlaying.Shared.Changed += () => nowPlaying.Rebuild();
     }
 
+    /// Testing aid for the README pictures: the open panel at its narrowest design width, drawn at 2× into a PNG
+    public void RenderTo(string path, bool dark)
+    {
+        Pal.Apply(dark ? AppTheme.Dark : AppTheme.Light);
+        shape.Background = Pal.Panel;
+        shape.CornerRadius = new CornerRadius(0);
+        shape.Effect = null;
+        scale.ScaleX = scale.ScaleY = 1;
+        cardsHost.Height = ContentHeight - TopInset - 14;
+        SystemMonitor.Shared.Refresh();
+        RefreshAll();
+        var size = new Size(MinDesignWidth, ContentHeight);
+        shape.Measure(size);
+        shape.Arrange(new Rect(size));
+        shape.UpdateLayout();
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(size.Width * 2), (int)(size.Height * 2), 192, 192, PixelFormats.Pbgra32);
+        bitmap.Render(shape);
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var file = System.IO.File.Create(path);
+        png.Save(file);
+    }
+
     public void ApplyTheme()
     {
         Pal.Apply(AppSettings.S.Theme);

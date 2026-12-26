@@ -22,7 +22,9 @@ public static class Lang
         _ => SystemIsArabic,
     };
 
-    public static bool IsArabic => IsArabicFor(AppSettings.S.Language);
+    /// Testing aid: --render-arabic / --render-english choose the language without changing the settings
+    public static bool? Test;
+    public static bool IsArabic => Test ?? IsArabicFor(AppSettings.S.Language);
 
     public static FlowDirection Direction => IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
@@ -272,6 +274,7 @@ public static class Lang
         ["Paused"] = "متوقف مؤقتًا",
         ["Open {0}"] = "فتح {0}",
         ["+{0} more"] = "+{0} أخرى",
+        ["Makkah, Saudi Arabia"] = "مكة المكرمة، السعودية",
         // Play / Pause for browsers only (1.4.4)
         ["Playing"] = "يعمل الآن",
         ["Play and pause it in {0}; NotchHub controls browsers only."] = "شغّله أو أوقفه من {0}؛ يتحكّم NotchHub في المتصفحات فقط.",

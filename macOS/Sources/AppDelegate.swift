@@ -70,6 +70,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 exit(0)
             }
         }
+        if Demo.active { Demo.salah() }
+        // Testing aid for the README pictures: --render-window FILE.png draws the open panel the way it looks on
+        // screen, buttons and menus included (with --render-arabic / --render-english, --render-dark, --demo)
+        if let i = CommandLine.arguments.firstIndex(of: "--render-window"), i + 1 < CommandLine.arguments.count {
+            let args = CommandLine.arguments
+            if args.contains("--render-arabic") { Lang.testArabic = true }
+            if args.contains("--render-english") { Lang.testArabic = false }
+            let path = args[i + 1], dark = args.contains("--render-dark")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                MainActor.assumeIsolated { Self.renderWindow(to: path, dark: dark) }
+            }
+        }
         // Testing aid: start "Check for Updates" right away
         if CommandLine.arguments.contains("--check-updates") { UpdateChecker.shared.check() }
         // Testing aid: --select-day N clicks day N of this month; --hijri shows the Hijri calendar
@@ -151,6 +163,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance { cg = renderer.cgImage }
         guard let cg, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return }
         try? png.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// The panel in an invisible window, drawn into a PNG at the screen's resolution
+    @MainActor private static func renderWindow(to path: String, dark: Bool) {
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
+        let size = NSSize(width: NotchLayout.minDesignWidth, height: NotchLayout.contentHeight)
+        let view = PanelView(notchHeight: 0, sideInset: 14)
+            .environment(\.locale, Lang.locale)
+            .environment(\.layoutDirection, Lang.layoutDirection)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .frame(width: size.width, height: size.height)
+            .background(Palette.panel)
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(origin: .zero, size: size)
+        host.appearance = appearance
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = appearance
+        window.contentView = host
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            host.layoutSubtreeIfNeeded()
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            }
+            exit(0)
+        }
     }
 
     private func setupEditMenu() {

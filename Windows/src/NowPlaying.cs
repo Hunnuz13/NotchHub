@@ -63,6 +63,7 @@ public sealed class NowPlaying
 
     public async void Start()
     {
+        if (Demo.Active) { media.AddRange(Demo.Players().Where(p => p.Info != null)); sound.AddRange(Demo.Players().Where(p => p.Info == null)); Raise(); return; }
         StartSoundWatch();
         if (manager != null) return;
         try

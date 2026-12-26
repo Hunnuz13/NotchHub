@@ -159,6 +159,7 @@ public sealed class PrayerReminder
 
     public void Start()
     {
+        if (Demo.Active) return;   // the README pictures send no notifications
         try
         {
             ToastNotificationManagerCompat.OnActivated += e =>

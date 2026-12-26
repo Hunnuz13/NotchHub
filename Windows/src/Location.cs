@@ -31,6 +31,7 @@ public sealed class LocationService
 
     public async void Start(bool force = false)
     {
+        if (Demo.Active) return;
         if (busy) return;
         if (!force && lastUpdate is DateTime t && DateTime.Now - t < TimeSpan.FromMinutes(30)) return;
         busy = true;
@@ -78,6 +79,7 @@ public sealed class LocationService
 
     public static ResolvedLocation? Resolved()
     {
+        if (Demo.Active) return Demo.Location;
         var s = AppSettings.S;
         if (s.UseManualLocation)
         {

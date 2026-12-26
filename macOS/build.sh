@@ -3,7 +3,7 @@
 #   ./build.sh          build the app
 #   ./build.sh --zip    also make dist/NotchHub-macOS.zip for a release
 #   ./build.sh --dmg    also make dist/NotchHub-macOS.dmg (drag NotchHub to Applications)
-#   ICON=light ./build.sh   use the light app icon (dark is the default)
+#   ICON=dark ./build.sh    the dark icon on Macs older than macOS 26 (light is the default)
 set -e
 cd "$(dirname "$0")"
 APP=build/NotchHub.app
@@ -22,7 +22,26 @@ done
 lipo -create build/obj/NotchHub-arm64 build/obj/NotchHub-x86_64 -output "$APP/Contents/MacOS/NotchHub"
 rm -rf build/obj
 
-cp "Resources/Icon/AppIcon-${ICON:-dark}.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp "Resources/Icon/AppIcon-${ICON:-light}.icns" "$APP/Contents/Resources/AppIcon.icns"
+# The icon that follows light and dark mode (macOS 26 and newer) needs Apple's asset tool, which comes with
+# Xcode. Without it the app keeps the one icon above.
+ICON_NAME=""
+if xcrun --find actool >/dev/null 2>&1; then
+  mkdir -p build/icon
+  xcrun actool Resources/Icon/AppIcon.icon --compile build/icon --output-format human-readable-text --notices --warnings \
+    --output-partial-info-plist build/icon/partial.plist --app-icon AppIcon --include-all-app-icons \
+    --enable-on-demand-resources NO --development-region en --target-device mac \
+    --minimum-deployment-target $MIN_MACOS --platform macosx || true
+  if [[ -f build/icon/Assets.car ]]; then
+    cp build/icon/Assets.car "$APP/Contents/Resources/Assets.car"
+    ICON_NAME="  <key>CFBundleIconName</key><string>AppIcon</string>"
+    echo "App icon: light and dark (Assets.car)"
+    xcrun assetutil --info build/icon/Assets.car 2>/dev/null | grep -E '"(Appearance|Name|RenditionName)"' | sort | uniq -c || true
+  else
+    echo "App icon: actool made no Assets.car, so the app keeps one icon"
+  fi
+  rm -rf build/icon
+fi
 # The built-in Athan recordings (makkah, madinah, aqsa, makkah_fajr)
 cp -R Resources/Adhan "$APP/Contents/Resources/"
 
@@ -66,6 +85,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>local.notchhub.app</string>
   <key>CFBundleExecutable</key><string>NotchHub</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
+$ICON_NAME
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>

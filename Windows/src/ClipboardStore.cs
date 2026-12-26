@@ -50,6 +50,8 @@ public sealed class ClipboardStore
 
     ClipboardStore()
     {
+        // Sample items only: the real history is neither shown nor changed
+        if (Demo.Active) { Items = Demo.Clipboard(); return; }
         try
         {
             if (File.Exists(IndexFile))
@@ -62,6 +64,7 @@ public sealed class ClipboardStore
     /// Listens for clipboard changes through a hidden message-only window.
     public void Start()
     {
+        if (Demo.Active) return;
         var p = new HwndSourceParameters("NotchHubClipboard") { ParentWindow = new IntPtr(-3), Width = 0, Height = 0 };
         listener = new HwndSource(p);
         listener.AddHook(Hook);
@@ -234,6 +237,7 @@ public sealed class ClipboardStore
 
     void Save()
     {
+        if (Demo.Active) return;
         try { File.WriteAllText(IndexFile, JsonSerializer.Serialize(Items)); } catch { }
         Changed?.Invoke();
     }

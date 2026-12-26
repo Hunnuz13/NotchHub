@@ -86,6 +86,14 @@ public sealed class SystemMonitor
 
     void ReadPower()
     {
+        if (Demo.Active)
+        {
+            // A sample battery: the build machines that draw the README pictures have none
+            HasBattery = true; BatteryPercent = 76; OnPower = false; IsCharging = false; MinutesRemaining = 4 * 60 + 20;
+            CycleCount = 112; HealthPercent = 97; CurrentMWh = 41_800; FullChargeMWh = 55_000; BatteryTemp = 31;
+            LastCharge = new LastCharge(DateTime.Now.AddHours(-2), 100);
+            return;
+        }
         if (!Native.GetSystemPowerStatus(out var st)) return;
         HasBattery = st.BatteryFlag != 128 && st.BatteryFlag != 255 && st.BatteryLifePercent <= 100;
         BatteryPercent = Math.Min(100, (int)st.BatteryLifePercent);
@@ -127,7 +135,7 @@ public sealed class SystemMonitor
     /// WMI is slow, so it is read in the background every 15 seconds.
     void ReadWmiAsync()
     {
-        if (wmiBusy) return;
+        if (wmiBusy || Demo.Active) return;
         wmiBusy = true;
         lastWmi = DateTime.Now;
         var dispatcher = Dispatcher.CurrentDispatcher;

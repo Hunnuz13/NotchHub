@@ -29,6 +29,12 @@ final class ClipboardStore: ObservableObject {
         folder = support.appendingPathComponent("NotchHub", isDirectory: true)
         imagesFolder = folder.appendingPathComponent("Images", isDirectory: true)
         indexURL = folder.appendingPathComponent("clipboard.json")
+        if Demo.active {
+            // Sample items only: the real history is neither shown nor changed
+            items = Demo.clipboard()
+            lastChange = NSPasteboard.general.changeCount
+            return
+        }
         try? FileManager.default.createDirectory(at: imagesFolder, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: indexURL),
            let saved = try? JSONDecoder().decode([ClipItem].self, from: data) {
@@ -238,6 +244,7 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func save() {
+        guard !Demo.active else { return }
         if let data = try? JSONEncoder().encode(items) { try? data.write(to: indexURL, options: .atomic) }
     }
 }

@@ -115,6 +115,7 @@ struct ResolvedLocation {
 }
 
 func resolvedLocation(_ s: AppSettings, _ p: LocationProvider) -> ResolvedLocation? {
+    if Demo.active { return Demo.location }
     if s.useManualLocation {
         guard s.manualLatitude != 0 || s.manualLongitude != 0 else { return nil }
         return ResolvedLocation(latitude: s.manualLatitude, longitude: s.manualLongitude,

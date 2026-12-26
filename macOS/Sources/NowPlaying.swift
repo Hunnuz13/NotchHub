@@ -53,6 +53,7 @@ final class NowPlaying: ObservableObject {
 
     func start() {
         guard process == nil else { return }
+        if Demo.active { info = Demo.nowPlaying(); return }
         guard let script, let framework, FileManager.default.fileExists(atPath: framework.path) else {
             available = false
             return
@@ -267,6 +268,7 @@ final class SoundActivity: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
+        if Demo.active { entries = Demo.sound(); return }
         if #available(macOS 14.2, *) {
             timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.poll() }
             poll()

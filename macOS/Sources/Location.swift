@@ -18,6 +18,11 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        if Demo.active {
+            coordinate = CLLocationCoordinate2D(latitude: Demo.location.latitude, longitude: Demo.location.longitude)
+            city = Demo.location.name
+            return
+        }
         if d.object(forKey: "lastLat") != nil {
             coordinate = CLLocationCoordinate2D(latitude: d.double(forKey: "lastLat"), longitude: d.double(forKey: "lastLon"))
             city = d.string(forKey: "lastCity")
@@ -25,6 +30,7 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     func start(force: Bool = false) {
+        guard !Demo.active else { return }
         if !force, let last = lastUpdate, Date().timeIntervalSince(last) < 30 * 60 { return }
         refreshPermission()
         switch manager.authorizationStatus {
