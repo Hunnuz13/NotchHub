@@ -34,21 +34,16 @@ public sealed class Player
     public bool Playing { get; internal set; }
     /// When it started playing, or was paused
     public DateTime Since { get; internal set; }
-    /// An app that did not react to ⏯ from NotchHub; it can only be opened
-    public bool IgnoresKey { get; internal set; }
-    public bool SharesInfo => Info != null;
+    /// A browser's video or sound, which NotchHub can play and pause; other apps can only be opened
+    public bool Controllable { get; internal set; }
 
     internal GlobalSystemMediaTransportControlsSession? Session;
     internal TimeSpan StartOffset;
-    /// When it was last heard; LastHeard also counts the time NotchHub just pressed ⏯
-    internal DateTime LastHeard, LastHeardReal;
-    internal bool PausedByUs;
-    /// While NotchHub waits to see whether ⏯ worked, the sound it hears does not change the row
-    internal DateTime? PressedAt;
+    internal DateTime LastHeard;
 }
 
 /// Reads Windows' media controls (the ones the volume flyout shows: one per app or browser tab) and the apps
-/// that make sound, and sends Play/Pause and seeking to each of them.
+/// that make sound, and sends Play/Pause and seeking to browsers.
 public sealed class NowPlaying
 {
     public static NowPlaying Shared { get; } = new();
@@ -61,10 +56,10 @@ public sealed class NowPlaying
     readonly List<Player> sound = new();
     GlobalSystemMediaTransportControlsSessionManager? manager;
 
-    /// Everything playing or recently paused: whatever plays comes first, the newest first
+    /// Browsers first, then everything else playing or paused: whatever plays first, the newest first
     public IReadOnlyList<Player> Players =>
         media.Where(p => p.Info != null).Concat(sound)
-             .OrderByDescending(p => p.Playing).ThenByDescending(p => p.Since).ToList();
+             .OrderByDescending(p => p.Controllable).ThenByDescending(p => p.Playing).ThenByDescending(p => p.Since).ToList();
 
     public async void Start()
     {
@@ -175,6 +170,7 @@ public sealed class NowPlaying
             if (info != null)
             {
                 p.App = info.App;
+                p.Controllable = IsBrowser(s.SourceAppUserModelId, info.App);
                 // A player moves up when it starts playing, and its place is kept while it plays
                 if (before == null || before.Playing != info.Playing || (info.Playing && before.Title != info.Title)) p.Since = DateTime.Now;
                 p.Playing = info.Playing;
@@ -187,24 +183,20 @@ public sealed class NowPlaying
 
     public void PlayPause(Player p)
     {
-        if (p.SharesInfo) PlayPauseMedia(p);
-        else PressKeyFor(p);
+        if (p.Controllable) PlayPauseMedia(p);
     }
 
-    async void PlayPauseMedia(Player p, bool show = true)
+    async void PlayPauseMedia(Player p)
     {
         var s = p.Session;
         if (s == null || p.Info is not { } c) return;
         bool pause = c.Playing;
-        if (show)
-        {
-            // Show the change right away; the player's next update confirms it
-            var now = DateTime.Now;
-            p.Info = c with { Playing = !pause, Elapsed = c.Position(now), Timestamp = now };
-            p.Playing = !pause;
-            p.Since = now;
-            Raise();
-        }
+        // Show the change right away; the player's next update confirms it
+        var now = DateTime.Now;
+        p.Info = c with { Playing = !pause, Elapsed = c.Position(now), Timestamp = now };
+        p.Playing = !pause;
+        p.Since = now;
+        Raise();
         try
         {
             // Pause and Play are more reliable than Toggle where the player offers them
@@ -217,77 +209,36 @@ public sealed class NowPlaying
     public async void Seek(Player p, double seconds)
     {
         var s = p.Session;
-        if (s == null || p.Info is not { CanSeek: true } c) return;
+        if (s == null || !p.Controllable || p.Info is not { CanSeek: true } c) return;
         double target = Math.Clamp(seconds, 0, c.Duration);
         p.Info = c with { Elapsed = target, Timestamp = DateTime.Now };
         Raise();
         try { await s.TryChangePlaybackPositionAsync((p.StartOffset + TimeSpan.FromSeconds(target)).Ticks); } catch { }
     }
 
-    // --- Apps that only make sound ---
+    // --- Opening an app ---
 
-    /// Presses the keyboard's ⏯ key, then checks that the right app reacted. An app that ignores the key
-    /// gets an Open button instead, and a player the key reached by mistake is put back as it was.
-    void PressKeyFor(Player p)
-    {
-        if (p.IgnoresKey) { Open(p); return; }
-        var before = media.Where(m => m.Info != null).ToDictionary(m => m, m => m.Playing);
-        bool pausing = p.Playing;
-        Native.PressPlayPauseKey();
-        var now = DateTime.Now;
-        p.PressedAt = now;
-        p.Playing = !pausing;
-        p.PausedByUs = pausing;
-        p.Since = now;
-        p.LastHeard = now;
-        Raise();
-        _ = Task.Delay(3500).ContinueWith(_ => Application.Current?.Dispatcher.BeginInvoke(() =>
-        {
-            foreach (var (m, wasPlaying) in before)
-                if (media.Contains(m) && m.Info != null && m.Playing != wasPlaying) PlayPauseMedia(m);
-            Check(p, pausing, false);
-        }));
-    }
-
-    void Check(Player p, bool pausing, bool again)
-    {
-        bool heard = (DateTime.Now - p.LastHeardReal).TotalSeconds < 2.5;
-        if (pausing && heard && !again)
-        {
-            // Some apps take a few seconds to go quiet: look once more before deciding
-            _ = Task.Delay(3500).ContinueWith(_ => Application.Current?.Dispatcher.BeginInvoke(() => Check(p, pausing, true)));
-            return;
-        }
-        p.PressedAt = null;
-        if (pausing == heard)
-        {
-            // Still playing after Pause, or still silent after Play: the app does not take ⏯
-            p.IgnoresKey = true;
-            p.Playing = heard;
-            p.PausedByUs = !heard;
-            if (heard) { p.Since = DateTime.Now; p.LastHeard = DateTime.Now; }
-        }
-        Raise();
-    }
-
+    /// Brings the app forward: its window when it has one, else Windows starts (or shows) it
     public void Open(Player p)
     {
-        if (p.ExePath is not { } path) return;
         try
         {
-            var name = System.IO.Path.GetFileNameWithoutExtension(path);
-            foreach (var proc in System.Diagnostics.Process.GetProcessesByName(name))
-            {
-                if (proc.MainWindowHandle != IntPtr.Zero)
-                {
-                    Native.BringForward(proc.MainWindowHandle);
-                    return;
-                }
-            }
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            var path = p.ExePath;
+            var aumid = p.Session?.SourceAppUserModelId ?? "";
+            var name = path != null ? System.IO.Path.GetFileNameWithoutExtension(path)
+                     : System.IO.Path.GetFileNameWithoutExtension((aumid.Contains('!') ? aumid[(aumid.LastIndexOf('!') + 1)..] : aumid).Replace('\\', '/').Split('/')[^1]);
+            if (name.Length > 0)
+                foreach (var proc in System.Diagnostics.Process.GetProcessesByName(name))
+                    if (proc.MainWindowHandle != IntPtr.Zero) { Native.BringForward(proc.MainWindowHandle); return; }
+            if (path != null)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            else if (aumid.Length > 0)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "shell:AppsFolder\\" + aumid) { UseShellExecute = true });
         }
         catch { }
     }
+
+    // --- Apps that only make sound ---
 
     Thread? soundThread;
 
@@ -318,31 +269,20 @@ public sealed class NowPlaying
         foreach (var (path, (name, audible)) in apps)
         {
             if (!audible) continue;
-            var p = sound.FirstOrDefault(s => string.Equals(s.ExePath, path, StringComparison.OrdinalIgnoreCase));
             // A player Windows' media controls already show for this app covers it while it plays
-            if (p == null && media.Any(m => m.Info is { Playing: true } && SameApp(m, path, name))) continue;
+            if (media.Any(m => m.Info is { Playing: true } && SameApp(m, path, name))) continue;
+            var p = sound.FirstOrDefault(s => string.Equals(s.ExePath, path, StringComparison.OrdinalIgnoreCase));
             if (p == null)
             {
-                p = new Player { ExePath = path, App = name, Playing = true, Since = now };
-                sound.Add(p);
+                sound.Add(p = new Player { ExePath = path, App = name, Playing = true, Since = now });
                 changed = true;
             }
             p.LastHeard = now;
-            p.LastHeardReal = now;
-            if (!p.Playing && p.PressedAt == null)
-            {
-                p.Playing = true;
-                p.PausedByUs = false;
-                p.Since = now;
-                changed = true;
-            }
         }
-        // A short silence between two songs keeps an app shown; one NotchHub paused stays for 30 minutes
-        changed |= sound.RemoveAll(p => p.PressedAt == null &&
-            (p.Playing ? (now - p.LastHeard).TotalSeconds > 4 : !p.PausedByUs || (now - p.Since).TotalMinutes > 30)) > 0;
+        // A short silence between two songs keeps an app shown
+        changed |= sound.RemoveAll(p => (now - p.LastHeard).TotalSeconds > 4) > 0;
         // An app that now shares what it plays is shown from Windows' media controls instead
-        changed |= sound.RemoveAll(p => p.Playing && p.PressedAt == null &&
-            media.Any(m => m.Info is { Playing: true } && SameApp(m, p.ExePath!, p.App))) > 0;
+        changed |= sound.RemoveAll(p => media.Any(m => m.Info is { Playing: true } && SameApp(m, p.ExePath!, p.App))) > 0;
         if (changed) Raise();
     }
 
@@ -354,6 +294,16 @@ public sealed class NowPlaying
         var id = Plain(m.Session?.SourceAppUserModelId ?? "");
         var exe = Plain(System.IO.Path.GetFileNameWithoutExtension(exePath));
         return (exe.Length > 2 && id.Contains(exe)) || (Plain(name).Length > 2 && Plain(m.App) == Plain(name));
+    }
+
+    /// Play / Pause and the timeline are offered for browsers only
+    static bool IsBrowser(string aumid, string app)
+    {
+        var id = Plain(aumid);
+        var name = Plain(app);
+        string[] ids = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "thebrowsercompany", "zenbrowser", "librewolf", "waterfox" };
+        string[] names = { "googlechrome", "chrome", "microsoftedge", "edge", "firefox", "brave", "opera", "operagx", "vivaldi", "arc", "chromium", "zen", "librewolf", "waterfox" };
+        return ids.Any(id.Contains) || names.Contains(name);
     }
 
     // --- The app's name ---

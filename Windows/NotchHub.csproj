@@ -17,7 +17,7 @@
     <!-- The .exe file can only carry one icon; the tray and windows switch to the light one in light mode -->
     <ApplicationIcon>Assets\AppIcon-dark.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.4.3</Version>
+    <Version>1.4.4</Version>
     <Product>NotchHub</Product>
     <Description>Battery, CPU and RAM, date and Hijri calendar, prayer times with Athan, and clipboard history in one panel.</Description>
     <!-- The Fluent (Windows 11 style) theme for standard controls is marked experimental in WPF -->

@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import CoreAudio
 import SwiftUI
 
@@ -202,6 +201,20 @@ final class NowPlaying: ObservableObject {
 
     // MARK: The app that plays
 
+    /// Play / Pause and the timeline are offered for browsers only
+    static func isBrowser(_ bundleID: String) -> Bool {
+        let id = bundleID.lowercased()
+        let browsers = ["com.apple.safari", "com.google.chrome", "org.chromium.chromium", "com.microsoft.edgemac",
+                        "org.mozilla.", "com.brave.browser", "com.operasoftware.opera", "com.vivaldi.vivaldi",
+                        "company.thebrowser.browser", "app.zen-browser.zen", "com.kagi.kagimacos", "net.waterfox.waterfox"]
+        return browsers.contains { id.hasPrefix($0) }
+    }
+
+    func open(_ bundleID: String) {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
     private var names: [String: String] = [:]
     private var icons: [String: NSImage] = [:]
 
@@ -237,31 +250,19 @@ struct SoundApp: Equatable {
 /// One app making sound, as the card lists it
 struct SoundEntry: Equatable, Identifiable {
     let app: SoundApp
-    var playing: Bool
-    /// When it started playing, or was paused
+    /// When it started playing
     var since: Date
-    /// Paused with NotchHub's ⏯: it stays listed so it can be played again
-    var pausedByUs = false
-    /// While NotchHub waits to see whether ⏯ worked, the sound it hears does not change the row
-    var pressedAt: Date?
     var id: String { app.bundleID }
 }
 
-/// Finds apps playing sound through macOS's audio system (macOS 14.2 or newer; no permission needed),
-/// and presses the keyboard's ⏯ key for them, which needs the Accessibility permission.
+/// Finds apps playing sound through macOS's audio system (macOS 14.2 or newer; no permission needed).
 final class SoundActivity: ObservableObject {
     static let shared = SoundActivity()
 
-    /// Every app playing sound, or paused with NotchHub
+    /// Every app playing sound
     @Published private(set) var entries: [SoundEntry] = []
-    /// Set when ⏯ could not be pressed because NotchHub is not allowed to
-    @Published var needsAccessibility = false
-    /// Apps that did not react to ⏯ from NotchHub; they can only be opened
-    @Published private(set) var ignoresKey: Set<String> = []
 
     private var timer: Timer?
-    /// When each app was last heard; `lastHeard` also counts the moment NotchHub pressed ⏯
-    private var heardAt: [String: Date] = [:]
     private var lastHeard: [String: Date] = [:]
 
     func start() {
@@ -277,96 +278,17 @@ final class SoundActivity: ObservableObject {
         let now = Date()
         var list = entries
         for app in Self.appsPlayingSound() {
-            heardAt[app.bundleID] = now
             lastHeard[app.bundleID] = now
-            if let i = list.firstIndex(where: { $0.id == app.bundleID }) {
-                if !list[i].playing && list[i].pressedAt == nil {
-                    list[i].playing = true
-                    list[i].pausedByUs = false
-                    list[i].since = now
-                }
-            } else {
-                list.append(SoundEntry(app: app, playing: true, since: now))
-            }
+            if !list.contains(where: { $0.id == app.bundleID }) { list.append(SoundEntry(app: app, since: now)) }
         }
-        // A short silence between two songs keeps an app shown; one NotchHub paused stays for 30 minutes
-        list.removeAll { e in
-            guard e.pressedAt == nil else { return false }
-            return e.playing ? now.timeIntervalSince(lastHeard[e.id] ?? .distantPast) > 4
-                             : (!e.pausedByUs || now.timeIntervalSince(e.since) > 30 * 60)
-        }
+        // A short silence between two songs keeps an app shown
+        list.removeAll { now.timeIntervalSince(lastHeard[$0.id] ?? .distantPast) > 4 }
         if list != entries { entries = list }
-    }
-
-    /// Presses ⏯, then checks that the right app reacted. An app that ignores the key gets an Open button
-    /// instead, and the player the key reached by mistake (a paused video, say) is put back as it was.
-    func playPause(_ id: String) {
-        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
-        if ignoresKey.contains(id) { open(id); return }
-        guard AXIsProcessTrusted() else {
-            needsAccessibility = true
-            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
-            return
-        }
-        needsAccessibility = false
-        let before = NowPlaying.shared.info.map { (bundle: $0.bundleID, playing: $0.playing) }
-        let pausing = entries[i].playing
-        Self.pressPlayPauseKey()
-        let now = Date()
-        entries[i].playing = !pausing
-        entries[i].pausedByUs = pausing
-        entries[i].since = now
-        entries[i].pressedAt = now
-        lastHeard[id] = now
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
-            self?.check(id, pausing: pausing, before: before)
-        }
-    }
-
-    private func check(_ id: String, pausing: Bool, before: (bundle: String, playing: Bool)?, again: Bool = false) {
-        let np = NowPlaying.shared
-        if !again, let before, before.bundle != id, let info = np.info, info.bundleID == before.bundle, info.playing != before.playing {
-            np.playPause()
-        }
-        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
-        let now = Date()
-        let heard = now.timeIntervalSince(heardAt[id] ?? .distantPast) < 2.5
-        if pausing && heard && !again {
-            // Some apps take a few seconds to go quiet: look once more before deciding
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
-                self?.check(id, pausing: pausing, before: before, again: true)
-            }
-            return
-        }
-        entries[i].pressedAt = nil
-        if pausing == heard {
-            // Still playing after Pause, or still silent after Play: the app does not take ⏯
-            ignoresKey.insert(id)
-            entries[i].playing = heard
-            entries[i].pausedByUs = !heard
-            if heard { entries[i].since = now; lastHeard[id] = now }
-        }
     }
 
     func open(_ id: String) {
         guard let app = entries.first(where: { $0.id == id })?.app else { return }
         NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
-    }
-
-    /// The keyboard's ⏯ key: key down, then key up. Apps such as Anghami only take it when it comes
-    /// from the keyboard's own event source
-    private static func pressPlayPauseKey() {
-        let source = CGEventSource(stateID: .hidSystemState)
-        for down in [true, false] {
-            let e = NSEvent.otherEvent(with: .systemDefined, location: .zero,
-                                       modifierFlags: NSEvent.ModifierFlags(rawValue: down ? 0xa00 : 0xb00),
-                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
-                                       subtype: 8, data1: (16 << 16) | ((down ? 0xa : 0xb) << 8), data2: -1)
-            guard let cg = e?.cgEvent else { continue }
-            cg.setSource(source)
-            cg.post(tap: .cghidEventTap)
-            if down { usleep(60_000) }
-        }
     }
 
     /// Every app playing sound right now, each once
@@ -428,7 +350,7 @@ final class ScrubState: ObservableObject {
     @Published var value: Double?
 }
 
-/// One row of the card: a player that shares what it plays, or an app that only makes sound
+/// One row of the card: what macOS says is playing, or an app that only makes sound
 enum PlayerItem: Identifiable {
     case media(NowPlayingInfo)
     case sound(SoundEntry)
@@ -442,7 +364,7 @@ enum PlayerItem: Identifiable {
     var playing: Bool {
         switch self {
         case .media(let i): return i.playing
-        case .sound(let e): return e.playing
+        case .sound: return true
         }
     }
     var since: Date {
@@ -451,6 +373,11 @@ enum PlayerItem: Identifiable {
         case .sound(let e): return e.since
         }
     }
+    /// A browser's video or sound, which NotchHub can play and pause
+    var controllable: Bool {
+        if case .media(let i) = self { return NowPlaying.isBrowser(i.bundleID) }
+        return false
+    }
 }
 
 struct NowPlayingSection: View {
@@ -458,13 +385,16 @@ struct NowPlayingSection: View {
     @ObservedObject var sound = SoundActivity.shared
     @StateObject private var scrub = ScrubState()
 
-    /// Everything playing or recently paused: whatever plays comes first, the newest first
+    /// A browser first, then everything else playing or paused: whatever plays first, the newest first
     private var items: [PlayerItem] {
         var list: [PlayerItem] = []
         if let info = np.info { list.append(.media(info)) }
-        // The app that shares what it plays is already listed with its title
+        // The app macOS already reports with its title is not listed twice
         for e in sound.entries where e.id != np.info?.bundleID { list.append(.sound(e)) }
-        return list.sorted { a, b in a.playing != b.playing ? a.playing : a.since > b.since }
+        return list.sorted { a, b in
+            if a.controllable != b.controllable { return a.controllable }
+            return a.playing != b.playing ? a.playing : a.since > b.since
+        }
     }
 
     var body: some View {
@@ -493,8 +423,8 @@ struct NowPlayingSection: View {
 
     @ViewBuilder private func top(_ item: PlayerItem, compact: Bool) -> some View {
         switch item {
-        case .media(let info): playing(info, compact: compact)
-        case .sound(let e): soundOnly(e, compact: compact)
+        case .media(let info) where item.controllable: playing(info, compact: compact)
+        default: appInfo(item, compact: compact)
         }
     }
 
@@ -512,6 +442,21 @@ struct NowPlayingSection: View {
         }
     }
 
+    private func open(_ item: PlayerItem) {
+        switch item {
+        case .media(let i): np.open(i.bundleID)
+        case .sound(let e): sound.open(e.id)
+        }
+    }
+
+    /// "Playing" or "Paused" for an app NotchHub does not control
+    private func state(_ item: PlayerItem) -> String {
+        switch item {
+        case .media(let i): return i.playing ? L("Playing") : L("Paused")
+        case .sound: return L("Playing sound")
+        }
+    }
+
     private func appLine(_ item: PlayerItem) -> some View {
         HStack(spacing: 5) {
             if let icon = icon(item) { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
@@ -519,7 +464,7 @@ struct NowPlayingSection: View {
         }
     }
 
-    /// A small row: the app, what it plays, and its own button
+    /// A small row: the app, what it plays, and Play / Pause for a browser or Open for any other app
     private func row(_ item: PlayerItem) -> some View {
         HStack(spacing: 7) {
             if let icon = icon(item) {
@@ -530,9 +475,10 @@ struct NowPlayingSection: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name(item)).font(.system(size: 10.5, weight: .medium)).lineLimit(1)
                 Group {
-                    switch item {
-                    case .media(let i): Text(i.title)
-                    case .sound(let e): Text(e.playing ? L("Playing sound") : L("Paused"))
+                    if case .media(let i) = item, !(i.title == L("Untitled") && !item.controllable) {
+                        Text(item.controllable ? i.title : i.title + " · " + state(item))
+                    } else {
+                        Text(state(item))
                     }
                 }
                 .font(.system(size: 9.5))
@@ -541,95 +487,50 @@ struct NowPlayingSection: View {
             }
             .help({ if case .media(let i) = item { return i.artist.isEmpty ? i.title : i.title + "\n" + i.artist }; return name(item) }())
             Spacer(minLength: 4)
-            switch item {
-            case .media(let i):
+            if case .media(let i) = item, item.controllable {
                 PlayPauseButton(playing: i.playing, enabled: i.canPlayPause, size: 24) { np.playPause() }
-            case .sound(let e):
-                if sound.ignoresKey.contains(e.id) {
-                    OpenAppButton(name: e.app.name) { sound.open(e.id) }
-                } else {
-                    PlayPauseButton(playing: e.playing, enabled: true, size: 24) { sound.playPause(e.id) }
-                        .help(L("Presses the keyboard's ⏯ key for {0}", e.app.name))
-                }
+            } else {
+                OpenAppButton(name: name(item)) { open(item) }
             }
         }
         .padding(.vertical, 2.5)
     }
 
-    /// An app playing sound without telling macOS what it plays
-    private func soundOnly(_ e: SoundEntry, compact: Bool) -> some View {
-        let app = e.app
-        let ignores = sound.ignoresKey.contains(e.id)
-        return VStack(alignment: .leading, spacing: 0) {
-            appLine(.sound(e)).padding(.bottom, compact ? 4 : 6)
-            HStack(spacing: 6) {
-                if e.playing { AnimatedSpeaker().foregroundStyle(Palette.prayer) }
-                Text(e.playing ? L("Playing sound") : L("Paused")).font(.system(size: 13, weight: .semibold))
-            }
-            if ignores {
-                Text(L("{0} doesn't react to ⏯ from NotchHub. Open it to play or pause.", app.name))
-                    .font(.system(size: 10))
-                    .foregroundStyle(Palette.orange)
+    /// An app that is not a browser: what it plays (when it shares that) and an Open button
+    private func appInfo(_ item: PlayerItem, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            appLine(item).padding(.bottom, compact ? 4 : 6)
+            if case .media(let i) = item, i.title != L("Untitled") {
+                Text(i.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(compact ? 2 : 3)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 3)
-            } else if !compact {
-                Text(L("{0} doesn't share the song name with macOS.", app.name))
+                    .help(i.title)
+                if !i.artist.isEmpty {
+                    Text(i.artist).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).padding(.top, 2)
+                }
+            }
+            HStack(spacing: 6) {
+                if item.playing { AnimatedSpeaker().foregroundStyle(Palette.prayer) }
+                Text(state(item)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.top, 4)
+            if !compact {
+                Text(L("Play and pause it in {0}; NotchHub controls browsers only.", name(item)))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 3)
+                    .padding(.top, 4)
+                Spacer(minLength: 6)
             }
-
-            if compact {
-                if sound.needsAccessibility && !ignores {
-                    Button(L("Allow ⏯ in Accessibility")) { PrivacySettings.openAccessibility() }
-                        .buttonStyle(.borderless)
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(Palette.orange)
-                        .padding(.top, 3)
-                }
-                HStack(spacing: 10) {
-                    if !ignores {
-                        PlayPauseButton(playing: e.playing, enabled: true, size: 34) { sound.playPause(e.id) }
-                            .help(L("Presses the keyboard's ⏯ key for {0}", app.name))
-                    }
-                    Button(L("Open {0}", app.name)) { sound.open(e.id) }
-                        .buttonStyle(.borderless)
-                        .font(.system(size: 10.5, weight: .medium))
-                }
-                .padding(.top, 8)
-            } else {
-                Spacer(minLength: 4)
-
-                if sound.needsAccessibility && !ignores {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("To use ⏯, allow NotchHub (and {0}) in Accessibility.", app.name))
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(Palette.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button(L("Open Accessibility Settings")) { PrivacySettings.openAccessibility() }
-                            .controlSize(.small)
-                    }
-                    .padding(.bottom, 6)
-                }
-
-                if !ignores {
-                    HStack {
-                        Spacer()
-                        PlayPauseButton(playing: e.playing, enabled: true) { sound.playPause(e.id) }
-                            .help(L("Presses the keyboard's ⏯ key for {0}", app.name))
-                        Spacer()
-                    }
-                    .padding(.bottom, 6)
-                }
-                HStack {
-                    Spacer()
-                    Button(L("Open {0}", app.name)) { sound.open(e.id) }
-                        .buttonStyle(.borderless)
-                        .font(.system(size: 10.5, weight: .medium))
-                    Spacer()
-                }
+            HStack {
+                if !compact { Spacer() }
+                Button(L("Open {0}", name(item))) { open(item) }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 10.5, weight: .medium))
+                Spacer()
             }
+            .padding(.top, compact ? 6 : 0)
         }
     }
 

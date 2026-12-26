@@ -666,11 +666,10 @@ public sealed class NowPlayingCard
         hovering = false;
         var players = NowPlaying.Shared.Players;
         top = players.Count > 0 ? players[0] : null;
-        info = top?.Info;
+        // Only a browser's player has a live timeline
+        info = top is { Controllable: true } ? top.Info : null;
         elapsed = null; bar = null; fill = null; knob = null;
-        UIElement content = top == null ? Nothing()
-            : players.Count == 1 ? (top.Info is { } i ? Playing(top, i, false) : SoundOnly(top, false))
-            : List(players);
+        UIElement content = top == null ? Nothing() : players.Count == 1 ? Top(top, false) : List(players);
         Root.Content = U.Card(L("Now Playing"), "\u25B6", content);
     }
 
@@ -712,7 +711,7 @@ public sealed class NowPlayingCard
     UIElement List(IReadOnlyList<Player> players)
     {
         var stack = new StackPanel();
-        stack.Children.Add(players[0].Info is { } i ? Playing(players[0], i, true) : SoundOnly(players[0], true));
+        stack.Children.Add(Top(players[0], true));
         stack.Children.Add(new Border { Height = 1, Background = Pal.CardStroke, Margin = new Thickness(0, 8, 0, 4) });
         foreach (var p in players.Skip(1).Take(2)) stack.Children.Add(Row(p));
         if (players.Count > 3)
@@ -724,7 +723,13 @@ public sealed class NowPlayingCard
         return stack;
     }
 
-    /// One small row: the app, what it plays, and its own button
+    /// A browser big with Play / Pause and its timeline; any other app with what it plays and an Open button
+    UIElement Top(Player p, bool compact) => p.Controllable && p.Info is { } i ? Playing(p, i, compact) : AppInfo(p, compact);
+
+    /// "Playing" or "Paused" for an app NotchHub does not control
+    static string State(Player p) => p.Info == null ? L("Playing sound") : p.Playing ? L("Playing") : L("Paused");
+
+    /// One small row: the app, what it plays, and Play / Pause for a browser or Open for any other app
     UIElement Row(Player p)
     {
         var g = new Grid { Margin = new Thickness(0, 2, 0, 2) };
@@ -732,13 +737,14 @@ public sealed class NowPlayingCard
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.Children.Add(AppIcon(p, 16));
-        string sub = p.Info?.Title ?? (p.Playing ? L("Playing sound") : L("Paused"));
+        string sub = p.Controllable && p.Info != null ? p.Info.Title
+                   : p.Info != null && p.Info.Title != L("Untitled") ? $"{p.Info.Title} · {State(p)}" : State(p);
         var text = U.V(0, U.T(p.App, 10.5, Pal.Text, FontWeights.Medium), U.T(sub, 9.5, Pal.Text2));
         text.ToolTip = p.Info is { } i ? (i.Artist.Length > 0 ? $"{i.Title}\n{i.Artist}" : i.Title) : p.App;
         text.Margin = new Thickness(0, 0, 6, 0);
         Grid.SetColumn(text, 1);
         g.Children.Add(text);
-        var button = !p.SharesInfo && p.IgnoresKey ? OpenButton(p, 24) : PlayButton(p, 24);
+        var button = p.Controllable ? PlayButton(p, 24) : OpenButton(p, 24);
         button.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(button, 2);
         g.Children.Add(button);
@@ -780,7 +786,7 @@ public sealed class NowPlayingCard
     FrameworkElement AppLine(Player p)
     {
         var line = U.H(5, U.T(p.App, 10, Pal.Text2, FontWeights.Medium));
-        if (p.ExePath != null && IconOf(p.ExePath) != null) line.Children.Insert(0, AppIcon(p, 16).M(0, 0, 5, 0));
+        if (IconOf(p.ExePath) != null) line.Children.Insert(0, AppIcon(p, 16).M(0, 0, 5, 0));
         return line;
     }
 
@@ -793,7 +799,7 @@ public sealed class NowPlayingCard
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(playing ? 0 : size / 22, 0, 0, 0),
         };
-        string tip = p.SharesInfo ? (playing ? L("Pause") : L("Play")) : L("Presses the keyboard's ⏯ key for {0}", p.App);
+        string tip = playing ? L("Pause") : L("Play");
         var button = U.Button(glyph, () => NowPlaying.Shared.PlayPause(p), tip, Pal.Prayer, Pal.PrayerHover, size / 2);
         button.Width = button.Height = size;
         if (p.Info is { CanPlayPause: false }) { button.IsEnabled = false; button.Opacity = 0.4; button.IsHitTestVisible = false; }
@@ -856,48 +862,39 @@ public sealed class NowPlayingCard
         return g;
     }
 
-    /// An app making sound without telling Windows what it plays
-    UIElement SoundOnly(Player p, bool compact)
+    /// An app that is not a browser: what it plays (when it shares that) and an Open button
+    UIElement AppInfo(Player p, bool compact)
     {
         var g = new Grid();
-        foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+        foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             g.RowDefinitions.Add(new RowDefinition { Height = h });
 
         var head = new StackPanel();
-        head.Children.Add(AppLine(p).M(0, 0, 0, compact ? 4 : 6));
-        var speaker = new TextBlock { Text = "\uE767", FontFamily = Icons, FontSize = 13, Foreground = Pal.Prayer, VerticalAlignment = VerticalAlignment.Center };
-        var state = U.T(p.Playing ? L("Playing sound") : L("Paused"), 13, Pal.Text, FontWeights.SemiBold);
-        head.Children.Add(p.Playing ? U.H(6, speaker, state) : state);
-        string? note = p.IgnoresKey ? L("{0} doesn't react to ⏯ from NotchHub. Open it to play or pause.", p.App)
-                     : compact ? null : L("{0} doesn't share the song name with Windows.", p.App);
-        if (note != null)
+        if (p.App.Length > 0) head.Children.Add(AppLine(p).M(0, 0, 0, compact ? 4 : 6));
+        if (p.Info is { } i && i.Title != L("Untitled"))
         {
-            var t = U.T(note, 10, p.IgnoresKey ? Pal.Orange : Pal.Text3);
-            t.TextWrapping = TextWrapping.Wrap;
-            head.Children.Add(t.M(0, 3, 0, 0));
+            var title = U.T(i.Title, 13, Pal.Text, FontWeights.SemiBold);
+            title.TextWrapping = TextWrapping.Wrap;
+            title.MaxHeight = compact ? 36 : 54;   // two or three lines
+            title.ToolTip = i.Title;
+            head.Children.Add(title);
+            if (i.Artist.Length > 0) head.Children.Add(U.T(i.Artist, 11, Pal.Text2).M(0, 2, 0, 0));
+        }
+        var state = U.T(State(p), 11.5, Pal.Text2, FontWeights.SemiBold);
+        var speaker = new TextBlock { Text = "\uE767", FontFamily = Icons, FontSize = 12, Foreground = Pal.Prayer, VerticalAlignment = VerticalAlignment.Center };
+        head.Children.Add((p.Playing ? U.H(6, speaker, state) : (FrameworkElement)state).M(0, 4, 0, 0));
+        if (!compact)
+        {
+            var note = U.T(L("Play and pause it in {0}; NotchHub controls browsers only.", p.App), 10, Pal.Text3);
+            note.TextWrapping = TextWrapping.Wrap;
+            head.Children.Add(note.M(0, 4, 0, 0));
         }
         g.Children.Add(head);
 
         var open = TextPill(L("Open {0}", p.App), () => NowPlaying.Shared.Open(p));
-        if (compact)
-        {
-            var row = p.IgnoresKey ? U.H(0, open) : U.H(10, PlayButton(p, 34), open);
-            row.Margin = new Thickness(0, 8, 0, 0);
-            open.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetRow(row, 2);
-            g.Children.Add(row);
-            return g;
-        }
-        if (!p.IgnoresKey)
-        {
-            var big = PlayButton(p, 44);
-            big.HorizontalAlignment = HorizontalAlignment.Center;
-            big.Margin = new Thickness(0, 6, 0, 8);
-            Grid.SetRow(big, 2);
-            g.Children.Add(big);
-        }
-        open.HorizontalAlignment = HorizontalAlignment.Center;
-        Grid.SetRow(open, 3);
+        open.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+        open.Margin = new Thickness(0, compact ? 6 : 0, 0, 0);
+        Grid.SetRow(open, 2);
         g.Children.Add(open);
         return g;
     }

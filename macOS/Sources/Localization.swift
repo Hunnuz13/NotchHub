@@ -298,15 +298,12 @@ private let arabicStrings: [String: String] = [
     // Sound from apps that don't share what they play (1.4.1)
     "Playing sound": "يتم تشغيل صوت",
     "Paused": "متوقف مؤقتًا",
-    "{0} doesn't share the song name with macOS.": "‏{0} لا يشارك اسم الأغنية مع macOS.",
-    "To use ⏯, allow NotchHub (and {0}) in Accessibility.": "لاستخدام ⏯، اسمح لـ NotchHub (و{0}) في «تسهيلات الاستخدام».",
-    "Open Accessibility Settings": "فتح إعدادات تسهيلات الاستخدام",
-    "Presses the keyboard's ⏯ key for {0}": "يضغط زر ⏯ في لوحة المفاتيح لـ {0}",
     "Open {0}": "فتح {0}",
     // Several players (1.4.3)
-    "{0} doesn't react to ⏯ from NotchHub. Open it to play or pause.": "\u{200F}{0} لا يستجيب لزر ⏯ من NotchHub. افتحه للتشغيل أو الإيقاف.",
-    "Allow ⏯ in Accessibility": "اسمح بـ ⏯ في «تسهيلات الاستخدام»",
     "+{0} more": "+{0} أخرى",
+    // Play / Pause for browsers only (1.4.4)
+    "Playing": "يعمل الآن",
+    "Play and pause it in {0}; NotchHub controls browsers only.": "شغّله أو أوقفه من {0}؛ يتحكّم NotchHub في المتصفحات فقط.",
     // System card (1.4.1)
     "System": "النظام",
     "Charge": "الشحن",

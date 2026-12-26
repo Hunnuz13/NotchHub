@@ -52,12 +52,11 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 - The **Makkah**, **Madinah** or **Al-Aqsa** Athan, built in — see [The Athan recordings](#the-athan-recordings).
 - **Salah tracker:** tick the circle next to each prayer once you have prayed it. Each of the five prayers is 20%, and the card shows how far you are that day — *Prayed 3 of 5 · 60%*. Click a past day in the calendar to see (or fix) its progress. A prayer can be ticked once its time has come; Sunrise is not counted.
 
-**Now Playing** — whatever is playing on your computer: a video in the browser (YouTube and others), Anghami, Spotify, Apple Music and other apps.
-- The title, the artist or channel, and the app that plays it.
-- One **Play / Pause** button (no next or previous).
-- A timeline like a video player's: drag it or click anywhere on it to jump; it shows the time played and the total length (**Live** for live streams).
-- **Several things at once** — a paused YouTube video, Anghami, a WhatsApp voice note: the card lists them all, each with **its own Play / Pause button**. Whatever is playing goes on top (big, with the timeline); up to two more show as small rows below, then "+N more". On Windows, every browser tab that Windows' media controls show gets its own row; on Mac a browser is one row (the tab that played last).
-- **Apps that don't share what they play** — such as the Anghami app on Mac — still show up as **Playing sound**, with an **Open** button. Their **⏯** button presses your keyboard's Play/Pause key for that app. If the key reaches another player instead, NotchHub puts that player back as it was; an app that doesn't react to the key (WhatsApp, for example) gets an **Open** button instead. On Mac this needs the **Accessibility** permission for NotchHub (and for Anghami, which uses it to listen to the ⏯ key); the card shows how to allow it.
+**Now Playing** — whatever is playing on your computer: a video in the browser (YouTube and others), Anghami, Spotify, Apple Music, WhatsApp voice notes and other apps.
+- **Browsers** (Chrome, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Arc…) get a **Play / Pause** button (no next or previous) and a timeline like a video player's: drag it or click anywhere on it to jump; it shows the time played and the total length (**Live** for live streams).
+- **Other apps** (Anghami, Spotify, Apple Music, WhatsApp…) are listed with what they play when they share it, **Playing** or **Paused**, and an **Open** button that brings the app forward — play and pause them in the app itself.
+- **Several things at once:** the card lists them all. A browser goes on top (big, with the timeline); up to two more show as small rows below, then "+N more". On Windows, every browser tab that Windows' media controls show gets its own row; on Mac a browser is one row (the tab that played last).
+- No permission is needed.
 
 **Clipboard** — everything you copy (text and images), newest first. Copies that password managers mark as private are skipped.
 
@@ -102,7 +101,7 @@ While the Athan plays, the menu bar icon turns into a speaker.
 - **Calendar:** click **Milady** or **Hijri** to switch calendars, **‹ ›** to change month, the month name to pick a month or year, and any day to see its date and prayer times. **↶ Today** returns to today.
 - **Prayer alerts:** click the small icon next to a prayer's time to switch between 🔊 Athan → 🔔 Notify → 🔕 Off.
 - **Salah tracker:** click the circle at the end of a prayer's row when you have prayed it (click again to undo). Click a past day in the calendar to see or change that day.
-- **Now Playing:** click **▶ / ❚❚** to play or pause, and drag the timeline to jump. It works with any app that shows what it plays in macOS (browsers, Spotify, Music…), and with apps that only make sound (Anghami, WhatsApp…). When several play, each row has its own button.
+- **Now Playing:** for a browser video or song, click **▶ / ❚❚** to play or pause and drag the timeline to jump. Other apps (Anghami, Spotify, Music, WhatsApp…) are listed with an **Open** button.
 - **Clipboard:**
   - Click an item to copy it again.
   - 📌 pins an item so it is never removed; ✕ deletes it.
@@ -173,7 +172,7 @@ When the Athan plays, the notification also has a **Stop Athan** button.
 - **Calendar:** click **Milady** or **Hijri** to switch calendars, **‹ ›** to change month, the month name to pick a month or year, and any day to see its date and prayer times. **↶ Today** returns to today.
 - **Prayer alerts:** click the small icon next to a prayer's time to switch between 🔊 Athan → 🔔 Notify → 🔕 Off.
 - **Salah tracker:** click the circle at the end of a prayer's row when you have prayed it (click again to undo). Click a past day in the calendar to see or change that day.
-- **Now Playing:** click **▶ / ❚❚** to play or pause, and drag the timeline to jump. It works with any app that shows up in Windows' media controls (the box above the volume slider): Chrome, Edge, Firefox, Anghami, Spotify and others — one row for each tab or app — and with apps that only make sound (WhatsApp voice notes…).
+- **Now Playing:** for a browser video or song (Chrome, Edge, Firefox…; one row per tab), click **▶ / ❚❚** to play or pause and drag the timeline to jump. Other apps (Anghami, Spotify, WhatsApp…) are listed with an **Open** button.
 - **Clipboard:**
   - Click an item to copy it again.
   - 📌 pins an item so it is never removed; ✕ deletes it.
@@ -225,6 +224,26 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 ## Version history
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
+
+### 1.4.4 — 26 December 2026
+**Changed: Play / Pause for browsers only** (Mac and Windows)
+- **Browsers** (Chrome, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Arc…) keep **Play / Pause** and the timeline, and go on top of the card.
+- **Other apps** (Anghami, Spotify, Apple Music, WhatsApp…) are still listed — with what they play when they share it, **Playing** or **Paused** — and an **Open** button instead of Play / Pause.
+- **Fixed:** pressing ⏯ for one app could play or pause another app or the browser. NotchHub no longer presses the keyboard's ⏯ key for apps.
+- **Fixed:** the Mac kept asking for the **Accessibility** permission. It is no longer needed.
+
+<details>
+<summary><b>بالعربية</b></summary>
+<div dir="rtl">
+
+**تغيير: التشغيل / الإيقاف المؤقت للمتصفحات فقط** (ماك وويندوز)
+- **المتصفحات** (كروم، إيدج، فايرفوكس، سفاري، بريف، أوبرا، فيفالدي، Arc…) تحتفظ بزر **التشغيل / الإيقاف المؤقت** والشريط الزمني، وتظهر في أعلى البطاقة.
+- **التطبيقات الأخرى** (أنغامي، سبوتيفاي، Apple Music، واتساب…) ما زالت تظهر في القائمة — مع ما تشغّله إن كانت تشاركه، و**يعمل الآن** أو **متوقف مؤقتًا** — مع زر **فتح** بدلًا من التشغيل / الإيقاف المؤقت.
+- **إصلاح:** الضغط على ⏯ لتطبيق ما كان أحيانًا يشغّل أو يوقف تطبيقًا آخر أو المتصفح. لم يعد NotchHub يضغط زر ⏯ في لوحة المفاتيح نيابةً عن التطبيقات.
+- **إصلاح:** كان الماك يطلب إذن **تسهيلات الاستخدام** مرة بعد مرة. لم يعد مطلوبًا.
+
+</div>
+</details>
 
 ### 1.4.3 — 25 December 2026
 **Fixed: Play / Pause when several things play** (Mac and Windows)
@@ -376,7 +395,7 @@ NotchHub has no servers, no accounts and no tracking.
 - **Location** is used only to calculate prayer times. It comes from your computer's location services (Apple's on Mac, Microsoft's on Windows); on Mac, the name of your city is looked up through Apple.
 - **City search** sends the city name you type to Apple (Mac) or to the free [Open-Meteo](https://open-meteo.com/) geocoding service (Windows).
 - **Check for Updates** asks GitHub for the latest release only when you click it, and downloads it from GitHub if it is newer; nothing about you is sent.
-- **Now Playing** is read from your computer and stays on it; nothing about what you play is sent anywhere. On Mac, the **Accessibility** permission is used only to press the ⏯ key for apps that don't share what they play.
+- **Now Playing** is read from your computer and stays on it; nothing about what you play is sent anywhere. It needs no permission.
 - **Salah tracker, clipboard history and settings** are stored only on your computer: `~/Library/Application Support/NotchHub` and the app's preferences on Mac, `%APPDATA%\NotchHub` on Windows (the Salah ticks in `salah.json`).
 
 The Hijri date follows the Umm al-Qura calendar.

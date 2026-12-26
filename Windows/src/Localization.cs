@@ -270,11 +270,11 @@ public static class Lang
         // Several players, and apps that only make sound (1.4.3)
         ["Playing sound"] = "يتم تشغيل صوت",
         ["Paused"] = "متوقف مؤقتًا",
-        ["{0} doesn't share the song name with Windows."] = "\u200F{0} لا يشارك اسم الأغنية مع Windows.",
-        ["Presses the keyboard's ⏯ key for {0}"] = "يضغط زر ⏯ في لوحة المفاتيح لـ {0}",
-        ["{0} doesn't react to ⏯ from NotchHub. Open it to play or pause."] = "\u200F{0} لا يستجيب لزر ⏯ من NotchHub. افتحه للتشغيل أو الإيقاف.",
         ["Open {0}"] = "فتح {0}",
         ["+{0} more"] = "+{0} أخرى",
+        // Play / Pause for browsers only (1.4.4)
+        ["Playing"] = "يعمل الآن",
+        ["Play and pause it in {0}; NotchHub controls browsers only."] = "شغّله أو أوقفه من {0}؛ يتحكّم NotchHub في المتصفحات فقط.",
         ["Check for Updates"] = "التحقق من التحديثات",
         ["Checking for updates…"] = "جارٍ التحقق من وجود تحديثات…",
         ["You have the latest version ({0})."] = "لديك أحدث إصدار ({0}).",

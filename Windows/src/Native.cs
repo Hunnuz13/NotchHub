@@ -111,9 +111,8 @@ internal static class Native
         return MonitorFromPoint(center, MONITOR_DEFAULTTONULL) == m.Handle;
     }
 
-    // --- Now Playing: the ⏯ key, an app's window, a program's file ---
+    // --- Now Playing: an app's window, a program's file ---
 
-    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
@@ -121,15 +120,6 @@ internal static class Native
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern bool QueryFullProcessImageName(IntPtr process, uint flags, System.Text.StringBuilder name, ref uint size);
-
-    /// The keyboard's ⏯ key: down, then up
-    public static void PressPlayPauseKey()
-    {
-        const byte VK_MEDIA_PLAY_PAUSE = 0xB3;
-        const uint EXTENDED = 0x1, UP = 0x2;
-        keybd_event(VK_MEDIA_PLAY_PAUSE, 0, EXTENDED, UIntPtr.Zero);
-        keybd_event(VK_MEDIA_PLAY_PAUSE, 0, EXTENDED | UP, UIntPtr.Zero);
-    }
 
     /// Shows a window in front, restoring it when it is minimized
     public static void BringForward(IntPtr hwnd)
