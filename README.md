@@ -26,6 +26,11 @@
 ![NotchHub on Mac, light mode](docs/screenshots/mac-light.png)
 ![NotchHub on Mac, dark mode in Arabic](docs/screenshots/mac-dark-arabic.png)
 
+**Windows**
+
+![NotchHub on Windows, light mode](docs/screenshots/windows-light.png)
+![NotchHub on Windows, dark mode in Arabic](docs/screenshots/windows-dark-arabic.png)
+
 ## Download
 
 | Computer | Download | Works on |
@@ -244,6 +249,7 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 **Fixed: the icon follows light and dark mode** (Mac and Windows)
 - **Mac:** the app icon in Finder, the Dock and Launchpad is the light one in light mode and the dark one in dark mode (macOS 26 Tahoe and newer; older macOS shows the light icon).
 - **Windows:** the tray icon, the Start menu, desktop and taskbar shortcuts, and notifications switch with Windows' light or dark mode — even when NotchHub's own Appearance is set differently.
+- **Fixed on Windows in Arabic:** English text and numbers (links, the processor's name, "41.8 / 55.0 Wh", "GMT+3") were shown back to front.
 
 **New: screenshots** of the Mac and Windows apps at the top of this page.
 
@@ -260,6 +266,7 @@ All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/rel
 **إصلاح: الأيقونة تتبع الوضع الفاتح والداكن** (ماك وويندوز)
 - **الماك:** أيقونة التطبيق في Finder والـ Dock و Launchpad فاتحة في الوضع الفاتح وداكنة في الوضع الداكن (macOS 26 Tahoe وما بعده؛ الإصدارات الأقدم تعرض الأيقونة الفاتحة).
 - **ويندوز:** أيقونة شريط المهام بجانب الساعة، واختصارات قائمة ابدأ وسطح المكتب وشريط المهام، والإشعارات تتغيّر مع الوضع الفاتح أو الداكن في ويندوز — حتى لو كان مظهر NotchHub نفسه مختلفًا.
+- **إصلاح في ويندوز بالعربية:** النصوص والأرقام الإنجليزية (الروابط، واسم المعالج، و«41.8 / 55.0 Wh»، و«GMT+3») كانت تظهر معكوسة.
 
 **جديد: صور** لتطبيقي الماك وويندوز في أعلى هذه الصفحة.
 
