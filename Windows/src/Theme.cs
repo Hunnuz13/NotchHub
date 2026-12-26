@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -94,14 +95,23 @@ public static class U
     {
         var t = new TextBlock
         {
-            Text = text, FontSize = size, Foreground = brush ?? Pal.Text, FontWeight = weight ?? FontWeights.Normal,
+            Text = Bidi(text), FontSize = size, Foreground = brush ?? Pal.Text, FontWeight = weight ?? FontWeights.Normal,
             FontFamily = Font, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
         };
         if (digits) Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
         return t;
     }
 
-    public static TextBlock Sym(string glyph, double size, Brush? brush = null)
+    /// In Arabic, text without Arabic letters (a link, a processor's name, "41.8 / 55.0 Wh", "GMT+3") keeps its
+    /// left-to-right order instead of being turned around by the right-to-left layout
+    static string Bidi(string text)
+    {
+        if (!Lang.IsArabic || text.Length == 0 || !text.Any(char.IsLetterOrDigit)) return text;
+        foreach (var c in text) if (c >= '\u0590' && c <= '\u08FF') return text;
+        return "\u202A" + text + "\u202C";
+    }
+
+        public static TextBlock Sym(string glyph, double size, Brush? brush = null)
     {
         var t = T(glyph, size, brush);
         t.FontFamily = Symbols;
