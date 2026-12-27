@@ -321,8 +321,8 @@ public sealed class NowPlaying
     {
         if (string.IsNullOrEmpty(id)) return "";
         if (names.TryGetValue(id, out var n)) return n;
-        n = "";
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        n = MozillaName(id) ?? "";
+        if (n.Length == 0 && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
         {
             try { n = Windows.ApplicationModel.AppInfo.GetFromAppUserModelId(id).DisplayInfo.DisplayName; } catch { }
         }
@@ -337,6 +337,42 @@ public sealed class NowPlaying
         }
         names[id] = n;
         return n;
+    }
+
+    /// Firefox (and browsers built from it: LibreWolf, Waterfox, Zen…) show in Windows' media controls under a code
+    /// such as "308046B0AF4A39CB" instead of their name. The browser keeps that code in the registry next to the
+    /// folder it is installed in: Software\Mozilla\Firefox\TaskBarIDs → "C:\Program Files\Mozilla Firefox" = the code.
+    static string? MozillaName(string id)
+    {
+        if (id.Length != 16 || !id.All(Uri.IsHexDigit)) return null;
+        string[] vendors = { "Mozilla", "LibreWolf", "Waterfox", "Zen", "Floorp", "Mercury" };
+        foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            foreach (var vendor in vendors)
+            {
+                try
+                {
+                    using var key = root.OpenSubKey($@"Software\{vendor}");
+                    if (key == null) continue;
+                    foreach (var product in key.GetSubKeyNames())
+                    {
+                        using var ids = key.OpenSubKey($@"{product}\TaskBarIDs");
+                        if (ids == null) continue;
+                        foreach (var folder in ids.GetValueNames())
+                            if (string.Equals(ids.GetValue(folder) as string, id, StringComparison.OrdinalIgnoreCase))
+                                return BrowserIn(folder, product);
+                    }
+                }
+                catch { }
+            }
+        return null;
+    }
+
+    /// The browser installed in this folder: "Firefox" for firefox.exe, else the product's name
+    static string BrowserIn(string folder, string product)
+    {
+        foreach (var (exe, name) in new[] { ("firefox", "Firefox"), ("librewolf", "LibreWolf"), ("waterfox", "Waterfox"), ("zen", "Zen") })
+            if (System.IO.File.Exists(System.IO.Path.Combine(folder, exe + ".exe"))) return name;
+        return product;
     }
 
     static readonly Dictionary<string, string> exeNames = new(StringComparer.OrdinalIgnoreCase);

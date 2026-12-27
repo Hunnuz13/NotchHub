@@ -239,6 +239,22 @@ The recordings come from the [Azaan of World Mosques](https://archive.org/detail
 
 All versions are on the [Releases page](https://github.com/Hunnuz13/NotchHub/releases). From 1.2.0 on, **Settings › Updates › Check for Updates** tells you when a new one is out.
 
+### 1.4.5 — 27 December 2026
+**Fixed: Play / Pause for Firefox on Windows**
+- **Before:** a video playing or paused in **Firefox** showed in Now Playing under a code such as "308046B0AF4A39CB", with only an **Open** button: no Play / Pause and no timeline. Windows names Firefox's player with that code instead of "Firefox", so NotchHub did not see that it was a browser. Firefox could also show twice.
+- **Now:** Firefox shows as **Firefox**, with **Play / Pause** and the timeline, like Chrome and Edge, and like on the Mac. Browsers built from Firefox (LibreWolf, Waterfox, Zen) are recognised too.
+
+<details>
+<summary><b>بالعربية</b></summary>
+<div dir="rtl">
+
+**إصلاح: التشغيل / الإيقاف المؤقت في فايرفوكس على ويندوز**
+- **من قبل:** الفيديو الذي يعمل أو المتوقف مؤقتًا في **فايرفوكس** كان يظهر في «يعمل الآن» برمز مثل «308046B0AF4A39CB»، مع زر **فتح** فقط: بلا تشغيل / إيقاف مؤقت وبلا شريط زمني. ويندوز يسمّي مشغّل فايرفوكس بهذا الرمز بدلًا من «Firefox»، فلم يعرف NotchHub أنه متصفح. وكان فايرفوكس يظهر أحيانًا مرتين.
+- **الآن:** يظهر فايرفوكس باسم **Firefox**، مع **التشغيل / الإيقاف المؤقت** والشريط الزمني، مثل كروم وإيدج، ومثل الماك. والمتصفحات المبنية على فايرفوكس (LibreWolf وWaterfox وZen) تُعرف أيضًا.
+
+</div>
+</details>
+
 ### 1.4.4 — 26 December 2026
 **Changed: Play / Pause for browsers only** (Mac and Windows)
 - **Browsers** (Chrome, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Arc…) keep **Play / Pause** and the timeline, and go on top of the card.
