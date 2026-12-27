@@ -1,13 +1,14 @@
-# Builds NotchHub for macOS and Windows on every push.
+# Builds NotchHub for macOS and Windows on every push to main.
 # Pushing a version tag (for example v1.0.1) also publishes a GitHub Release with the downloads,
-# after the owner approves it (the "release" environment).
+# when the tagged commit is on main and the owner approves it (the "release" environment).
 name: Build and release
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
     tags: ["v*"]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -124,9 +125,25 @@ jobs:
             dist/*.zip
             dist/*.exe
 
+  # A version tag is released only when its commit is on main.
+  main-only:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: The tagged commit must be on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/${{ github.repository }}/compare/main...${{ github.sha }}" --jq .status)
+          echo "Tag ${{ github.ref_name }} compared with main: $status"
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+            echo "::error::${{ github.ref_name }} is not on main. Merge it into main, then tag a commit on main."
+            exit 1
+          fi
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos, windows]
+    needs: [main-only, macos, windows]
     runs-on: ubuntu-latest
     environment: release
     steps:
